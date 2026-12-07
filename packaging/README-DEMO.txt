@@ -15,6 +15,8 @@ The demo and personal databases stay isolated in:
 The Quit App button closes the window and its local background server.
 
 Important
-- Compatible with Apple Silicon Macs (M1, M2, M3, M4 and newer).
+- Requires macOS 15 or later and an Apple Silicon Mac (M1 or newer).
 - The app is ad-hoc signed, not notarized with an Apple Developer account.
-- If macOS blocks the first launch, Control-click the app, choose Open, then confirm Open.
+- If macOS blocks the first launch, verify the official download and its SHA-256.
+  If you trust the app, use System Settings > Privacy & Security > Open Anyway.
+  See https://support.apple.com/en-us/102445. Keep Gatekeeper enabled.

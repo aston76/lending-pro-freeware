@@ -4,6 +4,7 @@ Pour une présentation complète en français de toutes les nouveautés, consult
 
 ## 1.7.0 - 2026-12-07
 
+- Binary release for macOS only (Apple Silicon, macOS 15 or later; not notarized). Windows stays on 1.6.0.
 - Translated the entire interface into French, Spanish, German, Portuguese (Brazil), Filipino and Chinese (Simplified), alongside English; the language switches live from Settings and dates and amounts follow the selected locale.
 - Extended the currency list from 22 to 54, with 0-decimal (JPY, KRW, VND, IDR, CLP, HUF, TWD, XOF, XAF) and 3-decimal (KWD, BHD, OMR, JOD) formatting kept in sync between Python and JavaScript.
 - New Lending Pro logo (eight-segment repayment ring around the L) for the app, macOS and Windows icons, the GitHub banner and the in-app brand mark; Penpot redesign boards added under `docs/redesign/`.
