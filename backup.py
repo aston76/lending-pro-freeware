@@ -8,6 +8,8 @@ import json
 import shutil
 import socket
 import sqlite3
+import tempfile
+import zipfile
 from datetime import datetime
 
 from database import (
@@ -39,7 +41,7 @@ def _export_json(output_path):
         'clients', 'loans', 'amortization_schedule', 'payments',
         'payment_allocations', 'documents', 'referral_commissions',
         'penalties', 'collectors', 'guarantors', 'collateral',
-        'settings', 'schema_migrations', 'audit_events',
+        'settings', 'schema_migrations', 'audit_events', 'document_analysis_reports',
     ]
 
     for table in tables:
@@ -66,12 +68,25 @@ def _backup_sqlite_database(output_path):
     return output_path
 
 
+def _backup_media(output_path):
+    """Archive every managed customer file with portable relative paths."""
+    with zipfile.ZipFile(output_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for root, directories, files in os.walk(MEDIA_DIR):
+            directories.sort()
+            for filename in sorted(files):
+                source_path = os.path.join(root, filename)
+                relative_path = os.path.relpath(source_path, MEDIA_DIR)
+                archive.write(source_path, relative_path)
+    return output_path
+
+
 def backup_local():
     """
-    Create a full local backup in 3 formats:
+    Create a full local backup in 4 formats:
     - .db (SQLite copy)
     - .xlsx (Excel export)
     - .json (Raw data)
+    - .zip (customer photos, identities, signatures and documents)
 
     Returns dict with paths and status.
     """
@@ -106,6 +121,15 @@ def backup_local():
         results["files"].append({"type": "json", "path": json_path})
     except Exception as e:
         results["errors"].append(f"JSON backup failed: {str(e)}")
+        results["success"] = False
+
+    # 4. Managed customer media
+    try:
+        media_path = os.path.join(backup_subdir, f"media_{timestamp}.zip")
+        _backup_media(media_path)
+        results["files"].append({"type": "media", "path": media_path})
+    except Exception as e:
+        results["errors"].append(f"Media backup failed: {str(e)}")
         results["success"] = False
 
     return results
@@ -204,6 +228,92 @@ def _validate_backup_db(db_path):
         conn.close()
 
 
+def _find_media_archive(backup_dir):
+    archives = [
+        os.path.join(backup_dir, filename)
+        for filename in os.listdir(backup_dir)
+        if filename.lower().startswith("media_") and filename.lower().endswith(".zip")
+    ]
+    return sorted(archives)[0] if archives else None
+
+
+def _stage_media_archive(archive_path):
+    """Validate archive paths and extract media into a private staging folder."""
+    stage_root = tempfile.mkdtemp(prefix="media-restore-", dir=APP_SUPPORT_DIR)
+    stage_media = os.path.join(stage_root, "media")
+    os.makedirs(stage_media, exist_ok=True)
+    base = os.path.realpath(stage_media)
+    try:
+        with zipfile.ZipFile(archive_path, "r") as archive:
+            for member in archive.infolist():
+                if member.is_dir():
+                    continue
+                relative = member.filename.replace("\\", "/").lstrip("/")
+                destination = os.path.realpath(os.path.join(stage_media, relative))
+                if os.path.commonpath([base, destination]) != base:
+                    raise ValueError("Media backup contains an unsafe path.")
+                os.makedirs(os.path.dirname(destination), exist_ok=True)
+                with archive.open(member, "r") as source, open(destination, "wb") as target:
+                    shutil.copyfileobj(source, target)
+        return stage_root, stage_media
+    except Exception:
+        shutil.rmtree(stage_root, ignore_errors=True)
+        raise
+
+
+def _portable_media_path(stored_path):
+    normalized = str(stored_path or "").replace("\\", "/")
+    marker = "/media/"
+    if marker not in normalized:
+        return ""
+    relative = normalized.split(marker, 1)[1]
+    candidate = os.path.realpath(os.path.join(MEDIA_DIR, relative))
+    media_base = os.path.realpath(MEDIA_DIR)
+    if os.path.commonpath([media_base, candidate]) != media_base:
+        return ""
+    return candidate
+
+
+def _rewrite_restored_media_paths(db_path):
+    """Point restored rows to this installation's managed media directory."""
+    conn = sqlite3.connect(db_path)
+    try:
+        for column in ("photo_path", "id_photo_path"):
+            rows = conn.execute(
+                f"SELECT id, {column} FROM clients WHERE COALESCE({column}, '') != ''"
+            ).fetchall()
+            for client_id, stored_path in rows:
+                portable = _portable_media_path(stored_path)
+                if portable:
+                    conn.execute(
+                        f"UPDATE clients SET {column} = ? WHERE id = ?",
+                        (portable, client_id),
+                    )
+        rows = conn.execute(
+            "SELECT id, file_path FROM documents WHERE COALESCE(file_path, '') != ''"
+        ).fetchall()
+        for document_id, stored_path in rows:
+            portable = _portable_media_path(stored_path)
+            if portable:
+                conn.execute(
+                    "UPDATE documents SET file_path = ? WHERE id = ?",
+                    (portable, document_id),
+                )
+        rows = conn.execute(
+            "SELECT id, signature_path FROM guarantors WHERE COALESCE(signature_path, '') != ''"
+        ).fetchall()
+        for guarantor_id, stored_path in rows:
+            portable = _portable_media_path(stored_path)
+            if portable:
+                conn.execute(
+                    "UPDATE guarantors SET signature_path = ? WHERE id = ?",
+                    (portable, guarantor_id),
+                )
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def restore_local_backup(backup_name):
     """
     Restore the active profile database from a local backup.
@@ -212,29 +322,64 @@ def restore_local_backup(backup_name):
     backup_dir = _resolve_backup_dir(backup_name)
     source_db = _find_backup_db(backup_dir)
     _validate_backup_db(source_db)
+    media_archive = _find_media_archive(backup_dir)
 
     safety_backup = backup_local()
     if not safety_backup.get("success"):
         errors = ", ".join(safety_backup.get("errors", [])) or "unknown error"
         raise RuntimeError(f"Safety backup failed before restore: {errors}")
+    safety_db = next(
+        item["path"] for item in safety_backup["files"] if item["type"] == "db"
+    )
+    stage_root = None
+    stage_media = None
+    if media_archive:
+        stage_root, stage_media = _stage_media_archive(media_archive)
 
     target_db = get_db_path()
-    for suffix in ("-wal", "-shm"):
-        sidecar = target_db + suffix
-        if os.path.exists(sidecar):
-            os.remove(sidecar)
+    previous_media = None
+    try:
+        for suffix in ("-wal", "-shm"):
+            sidecar = target_db + suffix
+            if os.path.exists(sidecar):
+                os.remove(sidecar)
 
-    shutil.copy2(source_db, target_db)
+        if stage_media:
+            previous_media = MEDIA_DIR + ".before_restore"
+            if os.path.exists(previous_media):
+                shutil.rmtree(previous_media)
+            if os.path.exists(MEDIA_DIR):
+                os.replace(MEDIA_DIR, previous_media)
+            shutil.copytree(stage_media, MEDIA_DIR)
 
-    for suffix in ("-wal", "-shm"):
-        sidecar = target_db + suffix
-        if os.path.exists(sidecar):
-            os.remove(sidecar)
+        shutil.copy2(source_db, target_db)
+        if stage_media:
+            _rewrite_restored_media_paths(target_db)
+
+        for suffix in ("-wal", "-shm"):
+            sidecar = target_db + suffix
+            if os.path.exists(sidecar):
+                os.remove(sidecar)
+        if previous_media and os.path.exists(previous_media):
+            shutil.rmtree(previous_media)
+    except Exception:
+        try:
+            shutil.copy2(safety_db, target_db)
+        except OSError:
+            pass
+        if previous_media and os.path.exists(previous_media):
+            shutil.rmtree(MEDIA_DIR, ignore_errors=True)
+            os.replace(previous_media, MEDIA_DIR)
+        raise
+    finally:
+        if stage_root:
+            shutil.rmtree(stage_root, ignore_errors=True)
 
     return {
         "success": True,
         "restored_from": backup_name,
         "source_db": source_db,
+        "media_restored": bool(media_archive),
         "safety_backup": safety_backup
     }
 

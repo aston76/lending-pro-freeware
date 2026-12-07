@@ -23,10 +23,13 @@ APP_PYTHON_FILES = [
     "currency_utils.py",
     "database.py",
     "demo_generator.py",
+    "document_analysis.py",
     "excel_export.py",
     "loan_engine.py",
     "logger.py",
     "main.py",
+    "native_scanner.py",
+    "ocr_identity.py",
     "pdf_generator.py",
 ]
 
@@ -36,7 +39,11 @@ def ensure_runtime():
     runtime_ok = False
     if os.path.exists(RUNTIME_PYTHON):
         check = subprocess.run(
-            [RUNTIME_PYTHON, "-c", "import webview, openpyxl, reportlab, dateutil"],
+            [
+                RUNTIME_PYTHON,
+                "-c",
+                "import webview, openpyxl, reportlab, dateutil, rapidocr, onnxruntime, pypdfium2, AVFoundation, Quartz, cv2; assert int(cv2.__version__.split('.')[0]) >= 5",
+            ],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             check=False,
@@ -72,6 +79,11 @@ def copy_application_code(resources_dir):
         os.path.join(app_code_dir, "web"),
         ignore=shutil.ignore_patterns(".DS_Store"),
     )
+    shutil.copytree(
+        os.path.join(PROJECT_DIR, "models"),
+        os.path.join(app_code_dir, "models"),
+        ignore=shutil.ignore_patterns(".DS_Store"),
+    )
 
 
 def create_app():
@@ -98,7 +110,8 @@ if [ ! -x "$PYTHON" ]; then
 fi
 
 cd "$APP_CODE" || exit 1
-exec "$PYTHON" "$APP_CODE/main.py" >> "$LOG_DIR/PH-Lending.log" 2>&1
+export PYTHONDONTWRITEBYTECODE=1
+exec "$PYTHON" -B "$APP_CODE/main.py" >> "$LOG_DIR/PH-Lending.log" 2>&1
 """
     with open(launcher_path, "w", encoding="utf-8") as launcher:
         launcher.write(launcher_content)
@@ -128,7 +141,7 @@ exec "$PYTHON" "$APP_CODE/main.py" >> "$LOG_DIR/PH-Lending.log" 2>&1
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.5.1</string>
+    <string>1.6.0</string>
     <key>CFBundleVersion</key>
     <string>8</string>
     <key>LSMinimumSystemVersion</key>
@@ -136,7 +149,7 @@ exec "$PYTHON" "$APP_CODE/main.py" >> "$LOG_DIR/PH-Lending.log" 2>&1
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSCameraUsageDescription</key>
-    <string>Lending Pro Freeware uses the camera to capture client photos.</string>
+    <string>Lending Pro Freeware uses the camera to capture client photos and identity-document images for local OCR.</string>
     <key>NSPhotoLibraryUsageDescription</key>
     <string>Lending Pro Freeware imports client documents selected by the user.</string>
 </dict>

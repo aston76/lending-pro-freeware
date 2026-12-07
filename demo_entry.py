@@ -2,6 +2,7 @@
 
 import multiprocessing
 import os
+import sys
 
 
 os.environ.setdefault("PH_LENDING_DEMO_ONLY", "1")
@@ -14,4 +15,8 @@ from main import main
 
 if __name__ == "__main__":
     multiprocessing.freeze_support()
-    main()
+    if sys.argv[1:2] == ["--native-scanner"]:
+        from native_scanner import main as scanner_main
+        scanner_main(sys.argv[2:])
+    else:
+        main()

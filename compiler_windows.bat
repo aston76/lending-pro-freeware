@@ -1,4 +1,6 @@
 @echo off
+setlocal
+cd /d "%~dp0" || exit /b 1
 title Compilation Windows - Lending Pro Freeware
 color 0B
 echo.
@@ -12,22 +14,21 @@ echo.
 python --version >nul 2>&1
 if errorlevel 1 (
     echo [ERREUR] Python n'est pas installe ou absent du PATH.
-    pause
-    exit /b
+    exit /b 1
 )
 
 :: Creer venv si absent
 if not exist "venv_win" (
     echo [1/4] Creation de l'environnement virtuel...
-    python -m venv venv_win
+    python -m venv venv_win || exit /b 1
 )
 
 :: Activer et installer
 echo [2/4] Installation des dependances...
-call venv_win\Scripts\activate.bat
-pip install --upgrade pip --quiet
-pip install -r requirements.txt --quiet
-pip install pyinstaller --quiet
+call venv_win\Scripts\activate.bat || exit /b 1
+python -m pip install --upgrade pip --quiet || exit /b 1
+python -m pip install -r requirements.txt --quiet || exit /b 1
+python -m pip install pyinstaller --quiet || exit /b 1
 
 :: Convertir l'icone si possible
 if exist "icon.icns" (
@@ -46,13 +47,14 @@ echo [4/4] Compilation PyInstaller (1-2 minutes)...
 set "ICON_PARAM="
 if exist "icon.ico" set "ICON_PARAM=--icon icon.ico"
 
-pyinstaller ^
+python -m PyInstaller ^
     --name "Lending Pro Freeware" ^
     --windowed ^
     --onedir ^
     --noconfirm ^
     %ICON_PARAM% ^
     --add-data "web;web" ^
+    --add-data "models;models" ^
     --hidden-import "webview" ^
     --hidden-import "webview.platforms.winforms" ^
     --hidden-import "webview.platforms.edgechromium" ^
@@ -80,11 +82,17 @@ pyinstaller ^
     --hidden-import "dateutil" ^
     --hidden-import "dateutil.relativedelta" ^
     --hidden-import "cv2" ^
+    --hidden-import "rapidocr" ^
+    --hidden-import "onnxruntime" ^
+    --hidden-import "pypdfium2" ^
     --hidden-import "sqlite3" ^
     --collect-all "webview" ^
     --collect-all "cv2" ^
+    --collect-all "rapidocr" ^
+    --collect-all "onnxruntime" ^
+    --collect-all "pypdfium2" ^
     --collect-all "dateutil" ^
-    main.py
+    main.py || exit /b 1
 
 echo.
 echo  ==========================================
@@ -93,7 +101,8 @@ if exist "dist\Lending Pro Freeware\Lending Pro Freeware.exe" (
     echo    EXE : dist\Lending Pro Freeware\Lending Pro Freeware.exe
 ) else (
     echo    [ERREUR] Compilation echouee.
+    exit /b 1
 )
 echo  ==========================================
 echo.
-pause
+exit /b 0

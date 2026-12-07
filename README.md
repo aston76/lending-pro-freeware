@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/aston76/lending-pro-freeware/releases"><img alt="Version" src="https://img.shields.io/badge/version-1.5.1-1769aa"></a>
+  <a href="https://github.com/aston76/lending-pro-freeware/releases"><img alt="Version" src="https://img.shields.io/badge/version-1.6.0-1769aa"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-34C759"></a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-macOS%20(Apple%20Silicon)-000000">
   <img alt="Offline" src="https://img.shields.io/badge/offline--first-FF9F0A">
@@ -32,7 +32,7 @@
 
 ---
 
-Lending Pro Freeware is the complete, no-nonsense tool for anyone who lends money and needs a clean, professional ledger. Track every client, loan, payment and overdue balance in one place. Generate signed contracts and receipts as PDF in one click. Capture a borrower's photo and ID live from the webcam. Send collection reminders. Everything stays on your computer — your data never leaves the machine unless you choose to back it up.
+Lending Pro Freeware is the complete, no-nonsense tool for anyone who lends money and needs a clean, professional ledger. Track every client, loan, payment and overdue balance in one place. Generate signed contracts and receipts as PDF in one click. Scan both sides of a borrower's identity document and review locally recognized fields before saving. Send collection reminders. Everything stays on your computer — your data never leaves the machine unless you choose to back it up.
 
 It pairs the polish and speed of a modern macOS app with cent-exact accounting and true privacy.
 
@@ -65,7 +65,7 @@ The GitHub project now also includes the official product banner, an animated ap
 | Area | What it does |
 | --- | --- |
 | **Dashboard** | Live portfolio overview: active capital, interest collected, default rate, total clients, today's collections and recent payments. |
-| **Clients** | Full borrower profiles with photo, rating, contact, monthly income, debt-to-income (DTI) ratio, documents and loan history. |
+| **Clients** | Full borrower profiles with local front/back identity OCR, photo, rating, contact, monthly income, documents and loan history. |
 | **Loans** | Fixed-rate and declining-balance schedules, daily/weekly/biweekly/monthly frequencies, disclosed fees, net disbursement, effective APR, status tracking, extensions and rollovers. |
 | **Payments** | Partial payments with smart allocation, voids with audit trail, multiple methods (cash, GCash, bank transfer, check). |
 | **Collections** | Monthly calendar of due dates, "who pays on day X" analytics, and monthly earnings trends. |
@@ -74,7 +74,7 @@ The GitHub project now also includes the official product banner, an animated ap
 | **Security** | Optional local login at startup, PBKDF2 password hashing, session locking, structured guarantors/co-makers with signatures and collateral lifecycle tracking. |
 | **Alerts & SMS** | Automatic overdue detection with severity tiers, one-tap SMS via Twilio or Semaphore, and editable templates. |
 | **Commissions** | Track referral commissions between clients and mark them paid. |
-| **Documents** | Attach contracts, IDs and files per client; rename or delete; batch-print selected documents. |
+| **Documents** | Attach contracts, IDs and files per client; locally analyze selected PDFs/images for source-backed inconsistencies; rename, delete or batch-print. |
 | **Exports** | One-click Excel workbooks (full or selective) and professional PDFs: contracts, receipts, amortization schedules. |
 | **Backup** | Automatic local backup on every close, manual backups, Google Drive sync, and point-in-time restore. |
 | **Profiles** | Multiple isolated profiles (e.g. separate lenders), each with independent password and optional login-at-startup policy. |
@@ -87,8 +87,21 @@ Onboarding a borrower takes seconds. From any client profile you can capture ide
 - **ID document photo** — same live capture flow, saved as the client's ID.
 - **Digital signature** — a touch/mouse signature pad records the borrower's handwritten signature.
 - **Document uploads** — attach arbitrary files (contracts, collateral photos, utility bills).
+- **Physical document scanner** — from an existing client file, use a USB or network scanner at 300 dpi; pages are named with the client, stored locally and analyzed automatically. macOS uses the native Image Capture scanner interface and Windows uses WIA.
 
-Captures are stored locally per client and appear in their document vault and on generated PDFs. The camera runs in its own process so it never interrupts the app, and nothing is ever uploaded.
+When creating a client, the new **Scan identity document** panel accepts a camera capture or PNG/JPEG/WebP image for both the front and back. Before OCR, the app tests all four reading orientations, detects the document edges, corrects perspective, crops excess background and applies restrained local contrast, denoising and sharpening. The camera requests autofocus, keeps the document frame red until contour, light and sharpness checks pass, turns it green when stable, then selects the best of several local frames automatically. When both sides contain recognizable markers, a reversed front/back order is corrected automatically. OCR then runs entirely on the local CPU with bundled models. It can prefill the name, document type and number, date of birth, expiry, nationality, gender and address. Passport, visa and machine-readable ID values are checked against MRZ check digits before autofill; Philippine PhilID/PhilSys, driver's licence, ACR I-Card, UMID, SSS and PRC labels and Swiss identity, residence and driving documents are also recognized. Unknown layouts use a conservative multilingual label-and-position fallback so standard fields can still be proposed without inventing missing values.
+
+The operator must review every recognized value and the suggested front/back order before creating the client. A document name is required when images are attached; the corrected images remain in the client vault as separate **Front** and **Back** entries under that name. If a sufficiently clear face is found on the confirmed front side, the lightweight YuNet detector from the official OpenCV Model Zoo creates a local 4:5 portrait crop and assigns it to the profile when no profile photo already exists; it never creates a face embedding and never silently replaces an existing profile photo. Image enhancement improves readability but does not reconstruct missing detail. OCR assists data entry and does not authenticate a document or replace KYC verification.
+
+Captures are stored locally per client and appear in their document vault and on generated PDFs. On macOS, camera access stays in the signed application process so the system permission can be retained instead of being requested by a new child process for every scan. Local backups include the managed media archive as well as SQLite, Excel and JSON; Google Drive sync uploads the same complete backup set only when explicitly requested.
+
+### Local document consistency analysis
+
+From an existing client profile, **Analyze documents** can read selected PDFs and images entirely on the device. PDFs with a text layer are extracted directly; scanned PDFs and image pages use the same local OCR runtime. Each report compares only explicit facts such as the client's name, identity number, birth date, address, employer, expiry date and comparable income labels. Every alert includes the source document, page number and excerpt so an operator can verify it.
+
+The same check starts automatically after a supported PDF/image upload or an identity scan. A dynamic 0–100 documentary-reliability score is recalculated from objective evidence, cross-document corroboration and explicit inconsistencies. When evidence is missing or conflicting, the profile shows a short prioritized checklist and a guarded decision path: standard review, conditional review, more information, identity hold or manual exception. It measures the quality and consistency of the file—not the worth or honesty of the person—and never approves, rejects or changes loan terms automatically.
+
+Reports are retained in the client history and included in database/JSON backups. A clean report means only that no explicit mismatch was found in readable content: it does not authenticate a document, infer deception, or make a credit decision. Unreadable, unsupported or truncated pages are reported as warnings rather than treated as negative client evidence.
 
 <p align="center">
   <a href="docs/screenshots/client-detail.png"><img src="docs/screenshots/client-detail.png" width="860" alt="Client profile with photo, DTI, documents and signature"></a>

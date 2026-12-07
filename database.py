@@ -174,11 +174,11 @@ def reset_profile_data():
     # Delete in FK-safe order
     for table in ['payment_allocations', 'referral_commissions', 'penalties', 'payments',
                   'amortization_schedule', 'documents', 'guarantors', 'collateral',
-                  'loans', 'clients', 'collectors']:
+                  'document_analysis_reports', 'loans', 'clients', 'collectors']:
         c.execute(f"DELETE FROM {table}")
     # Reset auto-increment
     c.execute("DELETE FROM sqlite_sequence WHERE name IN "
-              "('loans','payments','amortization_schedule','penalties','documents','referral_commissions','payment_allocations','guarantors','collateral','collectors')")
+              "('loans','payments','amortization_schedule','penalties','documents','referral_commissions','payment_allocations','guarantors','collateral','document_analysis_reports','collectors')")
     conn.commit()
     conn.close()
     return True
@@ -267,8 +267,11 @@ def init_database():
             id_photo_path   TEXT DEFAULT '',
             notes           TEXT DEFAULT '',
             monthly_income  REAL DEFAULT 0,
+            id_type         TEXT DEFAULT '',
             id_number       TEXT DEFAULT '',
             date_of_birth   TEXT DEFAULT '',
+            id_expiry_date  TEXT DEFAULT '',
+            nationality     TEXT DEFAULT '',
             employer        TEXT DEFAULT '',
             occupation      TEXT DEFAULT '',
             gender          TEXT DEFAULT '',
@@ -440,6 +443,23 @@ def init_database():
         )
     """)
 
+    # ── Local Document Consistency Reports ─────────────────────
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS document_analysis_reports (
+            id               INTEGER PRIMARY KEY AUTOINCREMENT,
+            client_id        TEXT NOT NULL,
+            status           TEXT NOT NULL CHECK(status IN ('no_mismatch_detected', 'review_required')),
+            analyzer_version TEXT NOT NULL,
+            summary_json     TEXT NOT NULL DEFAULT '{}',
+            documents_json   TEXT NOT NULL DEFAULT '[]',
+            facts_json       TEXT NOT NULL DEFAULT '[]',
+            issues_json      TEXT NOT NULL DEFAULT '[]',
+            warnings_json    TEXT NOT NULL DEFAULT '[]',
+            created_at       TEXT NOT NULL,
+            FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE
+        )
+    """)
+
     # ── Collectors ───────────────────────────────────────────────
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS collectors (
@@ -588,6 +608,7 @@ def init_database():
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_penalties_loan ON penalties(loan_id)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_penalties_client ON penalties(client_id)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_events(created_at)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_document_analysis_client ON document_analysis_reports(client_id, created_at DESC)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_guarantors_loan ON guarantors(loan_id)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_guarantors_client ON guarantors(client_id)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_collateral_loan ON collateral(loan_id)")
@@ -607,7 +628,10 @@ def init_database():
         ("payments", "void_reason",       "ALTER TABLE payments ADD COLUMN void_reason TEXT DEFAULT ''"),
         # KYC extensions
         ("clients",  "id_number",         "ALTER TABLE clients ADD COLUMN id_number TEXT DEFAULT ''"),
+        ("clients",  "id_type",           "ALTER TABLE clients ADD COLUMN id_type TEXT DEFAULT ''"),
         ("clients",  "date_of_birth",     "ALTER TABLE clients ADD COLUMN date_of_birth TEXT DEFAULT ''"),
+        ("clients",  "id_expiry_date",    "ALTER TABLE clients ADD COLUMN id_expiry_date TEXT DEFAULT ''"),
+        ("clients",  "nationality",       "ALTER TABLE clients ADD COLUMN nationality TEXT DEFAULT ''"),
         ("clients",  "employer",          "ALTER TABLE clients ADD COLUMN employer TEXT DEFAULT ''"),
         ("clients",  "occupation",        "ALTER TABLE clients ADD COLUMN occupation TEXT DEFAULT ''"),
         ("clients",  "gender",            "ALTER TABLE clients ADD COLUMN gender TEXT DEFAULT ''"),

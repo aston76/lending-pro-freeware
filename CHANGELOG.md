@@ -2,7 +2,35 @@
 
 Pour une présentation complète en français de toutes les nouveautés, consulter [`NOUVEAUTES.md`](NOUVEAUTES.md).
 
-## Unreleased
+## 1.6.0 - 2026-12-07
+
+- Added fully local front/back OCR when creating a client, with no cloud upload or telemetry.
+- Replaced the general document-camera action with native physical-scanner acquisition (macOS Image Capture, Windows WIA), automatic client naming, local storage and consistency analysis.
+- Added physical-scanner input to the identity workflow for passport biometric/MRZ pages and other official identity documents.
+- Added an explicit camera guide and instructions for passport biometric/MRZ pages while preserving card capture and automatic perspective correction.
+- Added reviewable autofill for names, document type and number, birth date, expiry, nationality, gender and address.
+- Added validated MRZ parsing for international passports, visas and machine-readable identity cards.
+- Added named front/back identity-image storage in the client document vault, with the existing open, rename and delete controls.
+- Added Philippine document detection for PhilID/PhilSys, driver's licenses, UMID, SSS and PRC identity cards.
+- Added automatic 0°/90°/180°/270° orientation selection, card-edge crop, perspective correction, local contrast and gentle sharpening.
+- Hardened 180° orientation selection so RapidOCR's per-line correction cannot leave the saved document upside down, and made QR codes supporting rather than decisive front/back evidence.
+- Added best-effort front/back detection and automatic reordering when both sides were scanned in reverse.
+- Removed an unused intermediate PNG encoding and kept the lazy-loaded OCR models warm between scans, releasing them during coordinated application shutdown.
+- Prevented Python bytecode caches from being written inside the macOS app so its ad hoc signature remains valid after launch.
+- Added customer media to local and Google Drive backup sets and restored portable media paths with the database.
+- Hardened OCR/MRZ validation, low-confidence orientation handling and HTML escaping for recognized identity values.
+- Automatically names a scanned identity document with its detected type plus the client's recognized first and last name, while preserving manual edits.
+- Reuses the same OCR, image correction, automatic naming and profile-field review when an identity document is added later from an existing client profile.
+- Added fully local consistency analysis for selected PDF and image documents, including scanned multi-page PDFs, source-page evidence and persisted review reports.
+- Added explicit cross-document checks for names, identity numbers, birth dates, addresses, employers, expiry dates and comparable income amounts without inferring deception.
+- Runs the consistency report automatically after an identity scan or supported PDF/image upload, with an incremental cache so only new documents are read again.
+- Added a dynamic 0–100 documentary-reliability score that increases with objective evidence/corroboration and decreases for explicit inconsistencies, without making an automatic credit decision.
+- Added a short, prioritized next-evidence checklist explaining what to request from the client when documentary reliability is low or inconsistent.
+- Added guarded decision-path guidance for standard review, conditional review, more-information, identity hold and manual-exception cases; it never applies approval or loan terms automatically.
+- Added multilingual generic field/position fallback plus dedicated Philippine ACR I-Card and Swiss identity, residence and driving-document recognition.
+- Added macOS camera preflight, autofocus request, red/green document quality framing, stable automatic burst capture and best-frame selection.
+- Added local portrait extraction from the confirmed identity front; it creates a 4:5 client profile photo only when no profile photo already exists.
+- Replaced the legacy Haar portrait detector with OpenCV 5 FaceDetectorYN and the official 230 KB YuNet model for more reliable small printed faces.
 
 ## 1.5.1 - 2026-08-13
 

@@ -193,7 +193,8 @@ def export_selective(output_path, sheets, date_from=None, date_to=None):
     if 'clients' in sheets:
         ws = wb.create_sheet('Clients')
         headers = ["ID", "First Name", "Last Name", "Address", "Contact", "Email",
-                   "ID Number", "Date of Birth", "Gender", "Employer", "Occupation",
+                   "ID Type", "ID Number", "Date of Birth", "ID Expiry", "Nationality",
+                   "Gender", "Employer", "Occupation",
                    "Rating", "Monthly Income", "Referred By", "Notes", "Created"]
         _style_header(ws, headers)
         df = date_filter_clause('created_at')
@@ -202,8 +203,9 @@ def export_selective(output_path, sheets, date_from=None, date_to=None):
         for r in rows_to_list(c.fetchall()):
             rows.append([
                 r['id'], r['first_name'], r['last_name'], r['address'],
-                r['contact'], r.get('email', ''), r.get('id_number', ''),
-                r.get('date_of_birth', ''), r.get('gender', ''), r.get('employer', ''),
+                r['contact'], r.get('email', ''), r.get('id_type', ''), r.get('id_number', ''),
+                r.get('date_of_birth', ''), r.get('id_expiry_date', ''), r.get('nationality', ''),
+                r.get('gender', ''), r.get('employer', ''),
                 r.get('occupation', ''), r['rating'], r.get('monthly_income', ''),
                 r.get('referred_by', ''), r['notes'], r['created_at']
             ])

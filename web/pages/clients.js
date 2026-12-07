@@ -4,6 +4,14 @@
 const ClientsPage = {
     currentPage: 1,
     searchQuery: '',
+    identityDraft: { front: null, back: null },
+    identityScanning: false,
+    identityOcrComplete: false,
+    identityAutoDocumentName: false,
+    identityClientNameFallback: '',
+    identityProfilePortrait: '',
+    identityLastResult: null,
+    identityAutoFilledFields: new Set(),
 
     async render() {
         const content = document.getElementById('page-content');
@@ -109,9 +117,67 @@ const ClientsPage = {
         const referralOptions = allClients.map(c =>
             `<option value="${c.id}">${c.first_name} ${c.last_name} (${c.id})</option>`
         ).join('');
+        this.identityDraft = { front: null, back: null };
+        this.identityScanning = false;
+        this.identityOcrComplete = false;
+        this.identityAutoDocumentName = false;
+        this.identityClientNameFallback = '';
+        this.identityProfilePortrait = '';
+        this.identityLastResult = null;
+        this.identityAutoFilledFields = new Set();
 
         UI.showModal('New Client', `
-            <form onsubmit="ClientsPage.submitCreate(event)" class="space-y-4">
+            <form id="create-client-form" onsubmit="ClientsPage.submitCreate(event)" class="space-y-4">
+                <section class="rounded-2xl border border-blue-200 bg-blue-50/70 p-4 dark:border-blue-800/50 dark:bg-blue-950/20">
+                    <div class="flex items-start justify-between gap-3 mb-3">
+                        <div>
+                            <h4 class="text-sm font-semibold text-gray-800 dark:text-white flex items-center gap-2">
+                                <i data-lucide="scan-text" class="w-4 h-4 text-blue-600"></i>
+                                Scan identity document
+                            </h4>
+                            <p class="text-xs text-gray-500 dark:text-slate-400 mt-1">ID cards and passport biometric pages: Auto-rotate, crop and enhance locally. Review every field before saving.</p>
+                        </div>
+                        <span class="text-[10px] font-semibold uppercase tracking-wide text-emerald-700 bg-emerald-100 px-2 py-1 rounded-full dark:bg-emerald-900/30 dark:text-emerald-300">Offline & private</span>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        ${['front', 'back'].map(side => `
+                            <div class="rounded-xl border border-dashed border-blue-300 bg-white/80 p-3 dark:border-blue-700 dark:bg-slate-900/40">
+                                <div class="flex items-center gap-3">
+                                    <div class="w-16 h-11 rounded-lg bg-gray-100 dark:bg-slate-800 overflow-hidden flex items-center justify-center flex-shrink-0">
+                                        <img id="identity-${side}-preview" class="hidden w-full h-full object-cover" alt="Identity ${side} preview">
+                                        <i id="identity-${side}-icon" data-lucide="id-card" class="w-5 h-5 text-gray-400"></i>
+                                    </div>
+                                    <div class="min-w-0 flex-1">
+                                        <p class="text-xs font-semibold capitalize">${side}</p>
+                                        <p id="identity-${side}-status" class="text-[11px] text-gray-400 truncate">Not scanned</p>
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-3 gap-2 mt-3">
+                                    <button type="button" class="btn btn-ghost btn-sm" onclick="ClientsPage.captureIdentitySide('${side}')">
+                                        <i data-lucide="camera" class="w-3 h-3"></i> Camera
+                                    </button>
+                                    <button type="button" class="btn btn-ghost btn-sm" onclick="ClientsPage.scanIdentitySide('${side}')">
+                                        <i data-lucide="scan-line" class="w-3 h-3"></i> Scanner
+                                    </button>
+                                    <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('identity-${side}-input').click()">
+                                        <i data-lucide="upload" class="w-3 h-3"></i> Image
+                                    </button>
+                                </div>
+                                <input id="identity-${side}-input" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="ClientsPage.handleIdentityFile(event, '${side}')">
+                            </div>
+                        `).join('')}
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-end mt-3">
+                        <label class="text-xs font-medium text-gray-600 dark:text-slate-300">
+                            Document name
+                            <input name="document_name" class="input mt-1" maxlength="120" placeholder="e.g. Philippine National ID — Juan Miguel Dela Cruz" oninput="ClientsPage.identityAutoDocumentName = false">
+                        </label>
+                        <button id="identity-ocr-button" type="button" class="btn btn-primary" onclick="ClientsPage.scanIdentityDraft()" disabled>
+                            <i data-lucide="scan-text" class="w-4 h-4"></i> Read document
+                        </button>
+                    </div>
+                    <p id="identity-ocr-status" class="text-xs text-gray-500 dark:text-slate-400 mt-2" aria-live="polite">Scan or import at least the front image. Both sides give better results.</p>
+                </section>
                 <div class="grid grid-cols-2 gap-4">
                     <div>
                         <label class="text-sm font-medium text-gray-600 dark:text-slate-400 mb-1 block">First Name *</label>
@@ -122,14 +188,28 @@ const ClientsPage = {
                         <input name="last_name" class="input" required placeholder="Dela Cruz">
                     </div>
                 </div>
-                <div class="grid grid-cols-2 gap-4">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                        <label class="text-sm font-medium text-gray-600 dark:text-slate-400 mb-1 block">ID Type</label>
+                        <input name="id_type" class="input" placeholder="Passport / PhilID / Visa">
+                    </div>
                     <div>
                         <label class="text-sm font-medium text-gray-600 dark:text-slate-400 mb-1 block">ID Number</label>
-                        <input name="id_number" class="input" placeholder="Passport / UMID / SSS">
+                        <input name="id_number" class="input" placeholder="Document number">
                     </div>
                     <div>
                         <label class="text-sm font-medium text-gray-600 dark:text-slate-400 mb-1 block">Date of Birth</label>
                         <input name="date_of_birth" type="date" class="input" max="${new Date().toISOString().split('T')[0]}">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="text-sm font-medium text-gray-600 dark:text-slate-400 mb-1 block">Nationality</label>
+                        <input name="nationality" class="input" placeholder="Philippines">
+                    </div>
+                    <div>
+                        <label class="text-sm font-medium text-gray-600 dark:text-slate-400 mb-1 block">ID Expiry Date</label>
+                        <input name="id_expiry_date" type="date" class="input">
                     </div>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -209,10 +289,13 @@ const ClientsPage = {
                 </div>
                 <div class="flex gap-3 justify-end pt-2">
                     <button type="button" onclick="UI.closeModal()" class="btn btn-ghost">Cancel</button>
-                    <button type="submit" class="btn btn-primary"><i data-lucide="check" class="w-4 h-4"></i> Create Client</button>
+                    <button id="create-client-submit" type="submit" class="btn btn-primary"><i data-lucide="check" class="w-4 h-4"></i> Create Client</button>
                 </div>
             </form>
-        `, { width: 'max-w-xl' });
+        `, { width: 'max-w-3xl', onClose: () => {
+            ClientsPage.identityDraft = { front: null, back: null };
+            ClientsPage.identityProfilePortrait = '';
+        } });
         // Activer le clic-outside pour fermer le dropdown adresse
         setTimeout(function () { ClientsPage._setupOutsideClick(); }, 100);
     },
@@ -220,6 +303,32 @@ const ClientsPage = {
     async submitCreate(e) {
         e.preventDefault();
         const form = e.target;
+        const submitButton = document.getElementById('create-client-submit');
+        let documents = ['front', 'back']
+            .filter(side => this.identityDraft[side]?.data)
+            .map(side => ({
+                side,
+                data: this.identityDraft[side].processedData || this.identityDraft[side].data
+            }));
+        const documentName = form.document_name?.value?.trim() || '';
+        if (documents.length && !documentName) {
+            UI.toast('Enter a name for the scanned identity document.', 'warning');
+            form.document_name.focus();
+            return;
+        }
+        if (documents.length && !this.identityOcrComplete) {
+            const recognized = await this.scanIdentityDraft();
+            if (!recognized) {
+                UI.toast('The images will be saved, but automatic orientation could not be confirmed.', 'warning');
+            }
+            documents = ['front', 'back']
+                .filter(side => this.identityDraft[side]?.data)
+                .map(side => ({
+                    side,
+                    data: this.identityDraft[side].processedData || this.identityDraft[side].data
+                }));
+        }
+        if (submitButton) submitButton.disabled = true;
         const data = {
             first_name: form.first_name.value,
             last_name: form.last_name.value,
@@ -228,8 +337,11 @@ const ClientsPage = {
             contact: form.contact.value.trim(),
             email: form.email.value || '',
             monthly_income: parseFloat(form.monthly_income.value) || 0,
+            id_type: form.id_type?.value || '',
             id_number: form.id_number?.value || '',
             date_of_birth: form.date_of_birth?.value || '',
+            id_expiry_date: form.id_expiry_date?.value || '',
+            nationality: form.nationality?.value || '',
             employer: form.employer?.value || '',
             occupation: form.occupation?.value || '',
             gender: form.gender?.value || '',
@@ -240,12 +352,244 @@ const ClientsPage = {
         const id = await App.api('create_client', data);
         if (!id || id.success === false) {
             UI.toast(id?.error || 'Could not create client.', 'error');
+            if (submitButton) submitButton.disabled = false;
             return;
         }
+        let documentResult = null;
+        let analysisResult = null;
+        if (documents.length) {
+            documentResult = await App.api(
+                'save_identity_documents', id, documents, documentName,
+                this.identityProfilePortrait || ''
+            );
+            if (documentResult?.success !== false) {
+                analysisResult = await App.api('analyze_all_client_documents', id);
+            }
+        }
         UI.closeModal();
-        UI.toast(`Client ${id} created successfully!`, 'success');
-        if (App.currentPage === 'clients') await this.loadClients();
+        if (documentResult?.success === false) {
+            UI.toast(`Client ${id} created, but the identity images could not be saved: ${documentResult.error}`, 'warning');
+            App.navigate('client_detail', { id });
+            return;
+        }
+        UI.toast(
+            documents.length
+                ? ((analysisResult?.issues || []).length
+                    ? `Client ${id} created; ${(analysisResult.issues || []).length} document consistency item${analysisResult.issues.length === 1 ? '' : 's'} require review.`
+                    : `Client ${id} created with ${documents.length} identity image${documents.length > 1 ? 's' : ''}, checked locally${documentResult?.profile_photo_created ? ', and the detected portrait was set as profile photo' : documentResult?.profile_photo_updated ? ', and the previous scanned portrait was refreshed' : ''}.`)
+                : `Client ${id} created successfully!`,
+            (analysisResult?.issues || []).length ? 'warning' : 'success'
+        );
+        if (documents.length) App.navigate('client_detail', { id });
+        else if (App.currentPage === 'clients') await this.loadClients();
         else App.navigate('clients');
+    },
+
+    async handleIdentityFile(event, side) {
+        const input = event.target;
+        const file = input.files?.[0];
+        input.value = '';
+        if (!file) return;
+        if (!file.type.startsWith('image/')) {
+            UI.toast('Use a PNG, JPEG, or WebP identity image.', 'warning');
+            return;
+        }
+        if (file.size > 15 * 1024 * 1024) {
+            UI.toast('Each identity image must be 15 MB or smaller.', 'warning');
+            return;
+        }
+        const data = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(new Error('Could not read the selected image.'));
+            reader.readAsDataURL(file);
+        }).catch(error => {
+            UI.toast(error.message, 'error');
+            return null;
+        });
+        if (!data) return;
+        this.identityDraft[side] = { data, name: file.name };
+        this.identityOcrComplete = false;
+        this.identityLastResult = null;
+        this.updateIdentityDraftUi(side);
+        if (this.identityDraft.front && this.identityDraft.back) await this.scanIdentityDraft();
+    },
+
+    async captureIdentitySide(side) {
+        const status = document.getElementById(`identity-${side}-status`);
+        if (status) status.textContent = side === 'front'
+            ? 'Opening camera — ID card or passport photo page…'
+            : 'Opening camera…';
+        const result = await App.api('capture_identity_side_native', side);
+        if (!result?.success) {
+            if (status) status.textContent = 'Not scanned';
+            UI.toast(result?.error || 'Camera capture failed.', 'warning');
+            return;
+        }
+        this.identityDraft[side] = { data: result.data, name: `identity-${side}.png` };
+        this.identityOcrComplete = false;
+        this.identityLastResult = null;
+        this.updateIdentityDraftUi(side);
+        if (this.identityDraft.front && this.identityDraft.back) await this.scanIdentityDraft();
+    },
+
+    async scanIdentitySide(side) {
+        const status = document.getElementById(`identity-${side}-status`);
+        if (status) status.textContent = side === 'front'
+            ? 'Opening scanner — place the passport photo page…'
+            : 'Opening scanner…';
+        const result = await App.api('scan_identity_side_physical', side);
+        if (result?.cancelled) {
+            if (status) status.textContent = 'Not scanned';
+            return;
+        }
+        if (!result?.success) {
+            if (status) status.textContent = 'Not scanned';
+            UI.toast(result?.error || 'Physical scanner failed.', 'warning');
+            return;
+        }
+        this.identityDraft[side] = {
+            data: result.data,
+            name: result.name || `scanner-${side}.jpg`
+        };
+        this.identityOcrComplete = false;
+        this.identityLastResult = null;
+        this.updateIdentityDraftUi(side);
+        if (result.pages_received > 1) {
+            UI.toast('Only the first scanned page is used for this identity side. Add visa pages under Documents.', 'info');
+        }
+        if (this.identityDraft.front && this.identityDraft.back) await this.scanIdentityDraft();
+    },
+
+    updateIdentityDraftUi(side) {
+        const draft = this.identityDraft[side];
+        const preview = document.getElementById(`identity-${side}-preview`);
+        const icon = document.getElementById(`identity-${side}-icon`);
+        const status = document.getElementById(`identity-${side}-status`);
+        if (preview) {
+            if (draft) {
+                preview.src = draft.processedData || draft.data;
+                preview.classList.remove('hidden');
+            } else {
+                preview.removeAttribute('src');
+                preview.classList.add('hidden');
+            }
+        }
+        if (icon) icon.classList.toggle('hidden', Boolean(draft));
+        if (status) status.textContent = draft ? (draft.name || `${side} ready`) : 'Not scanned';
+        const scanButton = document.getElementById('identity-ocr-button');
+        if (scanButton) scanButton.disabled = !this.identityDraft.front || this.identityScanning;
+        lucide.createIcons();
+    },
+
+    async scanIdentityDraft() {
+        if (!this.identityDraft.front || this.identityScanning) return false;
+        if (this.identityOcrComplete && this.identityLastResult) return true;
+        this.identityScanning = true;
+        const button = document.getElementById('identity-ocr-button');
+        const status = document.getElementById('identity-ocr-status');
+        if (button) button.disabled = true;
+        if (status) status.textContent = 'Reading both sides locally…';
+        try {
+            const result = await App.api(
+                'scan_identity_document',
+                this.identityDraft.front.data,
+                this.identityDraft.back?.data || ''
+            );
+            if (!result?.success) {
+                if (status) status.textContent = result?.error || 'No reliable text was found.';
+                UI.toast(result?.error || 'Identity recognition failed.', 'warning');
+                return false;
+            }
+            if (result.side_detection?.single_reassigned && result.normalized_images?.back) {
+                const previousFront = this.identityDraft.front;
+                this.identityDraft.back = {
+                    data: previousFront.data,
+                    processedData: result.normalized_images.back,
+                    name: previousFront?.name || 'Detected back'
+                };
+                this.identityDraft.front = null;
+            } else {
+                if (result.normalized_images?.front && this.identityDraft.front) {
+                    this.identityDraft.front.processedData = result.normalized_images.front;
+                }
+                if (result.normalized_images?.back && this.identityDraft.back) {
+                    this.identityDraft.back.processedData = result.normalized_images.back;
+                }
+            }
+            if (result.side_detection?.swapped) {
+                const frontName = this.identityDraft.front.name;
+                this.identityDraft.front.name = this.identityDraft.back?.name || 'Detected front';
+                if (this.identityDraft.back) this.identityDraft.back.name = frontName || 'Detected back';
+            }
+            this.identityOcrComplete = true;
+            this.identityLastResult = result;
+            this.identityProfilePortrait = result.profile_portrait || '';
+            this.updateIdentityDraftUi('front');
+            if (this.identityDraft.back) this.updateIdentityDraftUi('back');
+            const form = document.getElementById('create-client-form');
+            const fieldMap = {
+                first_name: 'first_name', last_name: 'last_name', id_type: 'id_type',
+                id_number: 'id_number', date_of_birth: 'date_of_birth',
+                id_expiry_date: 'id_expiry_date', nationality: 'nationality',
+                gender: 'gender', address: 'address'
+            };
+            let filled = 0;
+            Object.entries(fieldMap).forEach(([ocrField, formField]) => {
+                const input = form?.elements?.[formField];
+                const value = result.fields?.[ocrField];
+                const wasAutoFilled = this.identityAutoFilledFields.has(formField);
+                if (!input || !value || (input.value.trim() && !wasAutoFilled)) return;
+                input.value = value;
+                this.identityAutoFilledFields.add(formField);
+                if (!input.dataset.ocrEditListener) {
+                    input.dataset.ocrEditListener = '1';
+                    input.addEventListener('input', () => {
+                        this.identityAutoFilledFields.delete(formField);
+                        input.classList.remove('ring-2', 'ring-emerald-400');
+                    });
+                }
+                input.classList.add('ring-2', 'ring-emerald-400');
+                filled += 1;
+            });
+            if (form?.document_name) {
+                const recognizedName = [result.fields?.first_name, result.fields?.last_name]
+                    .filter(Boolean)
+                    .join(' ')
+                    .trim() || this.identityClientNameFallback;
+                const suggestedDocumentName = [result.document_type || 'Identity document', recognizedName]
+                    .filter(Boolean)
+                    .join(' — ');
+                if (!form.document_name.value.trim() || this.identityAutoDocumentName) {
+                    form.document_name.value = suggestedDocumentName;
+                    this.identityAutoDocumentName = true;
+                }
+            }
+            const confidence = Math.round((result.confidence || 0) * 100);
+            const warningText = (result.warnings || []).join(' ');
+            const processed = Object.values(result.image_processing || {});
+            const rotations = processed
+                .filter(item => item?.rotation_degrees)
+                .map(item => `${item.rotation_degrees}°`);
+            const processingNotes = [
+                processed.some(item => item?.cropped) ? 'Auto-cropped' : '',
+                rotations.length ? `Rotated ${rotations.join(' / ')}` : 'Orientation confirmed',
+                processed.length ? 'Enhanced' : '',
+                result.side_detection?.swapped ? 'Front/back reordered' : ''
+            ].filter(Boolean).join(' · ');
+            if (status) {
+                const portraitNote = this.identityProfilePortrait ? ' · Profile portrait ready' : '';
+                status.textContent = `${filled} field${filled === 1 ? '' : 's'} filled · OCR confidence ${confidence}%${portraitNote} · ${processingNotes}. ${warningText}`.trim();
+                status.className = `text-xs mt-2 ${warningText ? 'text-amber-700 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-300'}`;
+            }
+            const profileSaveButton = document.getElementById('identity-profile-save');
+            if (profileSaveButton) profileSaveButton.disabled = false;
+            UI.toast(`Identity read locally. ${filled} field${filled === 1 ? '' : 's'} filled — please review.`, 'success');
+            return true;
+        } finally {
+            this.identityScanning = false;
+            if (button) button.disabled = !this.identityDraft.front;
+        }
     },
 
     async showEditForm(clientId) {
@@ -267,14 +611,28 @@ const ClientsPage = {
                         <input name="last_name" class="input" required value="${client.last_name}">
                     </div>
                 </div>
-                <div class="grid grid-cols-2 gap-4">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                        <label class="text-sm font-medium text-gray-600 dark:text-slate-400 mb-1 block">ID Type</label>
+                        <input name="id_type" class="input" value="${client.id_type || ''}" placeholder="Passport / PhilID / Visa">
+                    </div>
                     <div>
                         <label class="text-sm font-medium text-gray-600 dark:text-slate-400 mb-1 block">ID Number</label>
-                        <input name="id_number" class="input" value="${client.id_number || ''}" placeholder="Passport / UMID / SSS">
+                        <input name="id_number" class="input" value="${client.id_number || ''}" placeholder="Document number">
                     </div>
                     <div>
                         <label class="text-sm font-medium text-gray-600 dark:text-slate-400 mb-1 block">Date of Birth</label>
                         <input name="date_of_birth" type="date" class="input" value="${client.date_of_birth || ''}" max="${new Date().toISOString().split('T')[0]}">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="text-sm font-medium text-gray-600 dark:text-slate-400 mb-1 block">Nationality</label>
+                        <input name="nationality" class="input" value="${client.nationality || ''}" placeholder="Philippines">
+                    </div>
+                    <div>
+                        <label class="text-sm font-medium text-gray-600 dark:text-slate-400 mb-1 block">ID Expiry Date</label>
+                        <input name="id_expiry_date" type="date" class="input" value="${client.id_expiry_date || ''}">
                     </div>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -366,8 +724,11 @@ const ClientsPage = {
             contact: form.contact.value.trim(),
             email: form.email.value || '',
             monthly_income: parseFloat(form.monthly_income.value) || 0,
+            id_type: form.id_type?.value || '',
             id_number: form.id_number?.value || '',
             date_of_birth: form.date_of_birth?.value || '',
+            id_expiry_date: form.id_expiry_date?.value || '',
+            nationality: form.nationality?.value || '',
             employer: form.employer?.value || '',
             occupation: form.occupation?.value || '',
             gender: form.gender?.value || '',

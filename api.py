@@ -7,6 +7,7 @@ All methods are callable from JavaScript as pywebview.api.<method_name>()
 import os
 import sys
 import hmac
+import io
 import secrets
 import hashlib
 import math
@@ -15,10 +16,12 @@ import sqlite3
 import base64
 import binascii
 import subprocess
+import tempfile
 import webbrowser
 import traceback
 import threading
 import time
+from collections import deque
 from datetime import datetime
 
 from dateutil.relativedelta import relativedelta
@@ -42,6 +45,26 @@ from loan_engine import (
 )
 from pdf_generator import generate_contract_pdf, generate_receipt_pdf, generate_amortization_pdf
 from excel_export import export_all_to_excel, export_selective
+from ocr_identity import (
+    CAPTURE_PROCESSED_MARKER,
+    IdentityOcrError,
+    extract_identity_portrait,
+    process_captured_document_array,
+    release_ocr_engine,
+    scan_identity_images,
+    validated_identity_image_data_url,
+    validated_profile_portrait_data_url,
+)
+from document_analysis import (
+    ANALYZER_VERSION,
+    DocumentAnalysisError,
+    analyze_documents,
+    calculate_dossier_score,
+    build_conditional_guidance,
+    compare_facts,
+    deduplicate_facts,
+    recommend_next_evidence,
+)
 from backup import (
     backup_local, get_backup_status, list_backups,
     sync_to_drive, open_drive_folder, is_drive_configured, check_internet,
@@ -156,51 +179,301 @@ def _open_native(targets, app=None):
     return True
 
 
-def _camera_worker(title, queue):
+def _request_macos_camera_permission():
+    """Request macOS camera access once for the current application identity."""
+    if sys.platform != "darwin":
+        return True, ""
+    try:
+        import AVFoundation
+    except ImportError:
+        return True, ""
+    media_type = AVFoundation.AVMediaTypeVideo
+    status = AVFoundation.AVCaptureDevice.authorizationStatusForMediaType_(media_type)
+    if status == AVFoundation.AVAuthorizationStatusAuthorized:
+        return True, ""
+    if status in {AVFoundation.AVAuthorizationStatusDenied, AVFoundation.AVAuthorizationStatusRestricted}:
+        return False, "Enable Lending Pro Freeware in System Settings > Privacy & Security > Camera, then reopen the app."
+    completed = threading.Event()
+    decision = {"allowed": False}
+
+    def permission_callback(allowed):
+        decision["allowed"] = bool(allowed)
+        completed.set()
+
+    AVFoundation.AVCaptureDevice.requestAccessForMediaType_completionHandler_(media_type, permission_callback)
+    if not completed.wait(30):
+        return False, "The macOS camera permission request timed out. Reopen the app and try again."
+    if not decision["allowed"]:
+        return False, "Camera access was not granted. Enable Lending Pro Freeware in System Settings > Privacy & Security > Camera."
+    return True, ""
+
+
+def _document_frame_quality(frame, preferred_orientation=None):
+    """Return privacy-safe quality metrics and the best document quadrilateral."""
+    import cv2
+    import numpy as np
+
+    height, width = frame.shape[:2]
+    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+    scale = min(1.0, 1000.0 / max(height, width))
+    reduced = gray if scale == 1.0 else cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+    blurred = cv2.GaussianBlur(reduced, (5, 5), 0)
+    edges = cv2.Canny(blurred, 35, 130)
+    close_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (9, 9))
+    edges = cv2.morphologyEx(edges, cv2.MORPH_CLOSE, close_kernel, iterations=2)
+    adaptive = cv2.adaptiveThreshold(
+        blurred, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
+        cv2.THRESH_BINARY_INV, 41, 7,
+    )
+    adaptive = cv2.morphologyEx(adaptive, cv2.MORPH_CLOSE, close_kernel, iterations=2)
+    contours = []
+    for mask in (edges, adaptive):
+        contours.extend(cv2.findContours(mask, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)[0])
+    reduced_area = reduced.shape[0] * reduced.shape[1]
+    best = None
+    best_area = 0.0
+    best_rank = 0.0
+    oversized_detected = False
+    wrong_orientation_detected = False
+    off_center_detected = False
+    for contour in sorted(contours, key=cv2.contourArea, reverse=True)[:40]:
+        area = cv2.contourArea(contour)
+        if not reduced_area * 0.10 <= area <= reduced_area * 0.995:
+            continue
+        perimeter = cv2.arcLength(contour, True)
+        polygon = cv2.approxPolyDP(contour, 0.025 * perimeter, True)
+        if len(polygon) == 4 and cv2.isContourConvex(polygon):
+            candidate = polygon.reshape(4, 2).astype("float32")
+            candidate_area = area
+        else:
+            rectangle = cv2.minAreaRect(contour)
+            candidate_width, candidate_height = rectangle[1]
+            rectangle_area = candidate_width * candidate_height
+            if rectangle_area <= 0 or area / rectangle_area < 0.42:
+                continue
+            candidate = cv2.boxPoints(rectangle).astype("float32")
+            candidate_area = rectangle_area
+        _, _, candidate_width, candidate_height = cv2.boundingRect(candidate.astype("int32"))
+        ratio = max(candidate_width, candidate_height) / max(1, min(candidate_width, candidate_height))
+        if not 1.18 <= ratio <= 2.20:
+            continue
+        if candidate_area > reduced_area * 0.88:
+            oversized_detected = True
+            continue
+        if preferred_orientation == "portrait" and candidate_height < candidate_width * 1.06:
+            wrong_orientation_detected = True
+            continue
+        center_x = sum(point[0] for point in candidate) / 4
+        center_y = sum(point[1] for point in candidate) / 4
+        center_distance = (
+            abs(center_x - reduced.shape[1] / 2) / max(reduced.shape[1] / 2, 1)
+            + abs(center_y - reduced.shape[0] / 2) / max(reduced.shape[0] / 2, 1)
+        ) / 2
+        maximum_center_distance = 0.28 if preferred_orientation == "portrait" else 0.34
+        if center_distance > maximum_center_distance:
+            off_center_detected = True
+            continue
+        center_weight = max(0.20, 1.0 - center_distance * 1.15)
+        candidate_rank = candidate_area * center_weight
+        if candidate_rank > best_rank:
+            best, best_area, best_rank = candidate, candidate_area, candidate_rank
+
+    brightness = float(gray.mean())
+    sharpness = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+    area_ratio = best_area / reduced_area if best is not None else 0.0
+    score = 0.60 * min(1.0, sharpness / 190.0) + 0.18 * max(0.0, 1.0 - abs(brightness - 135.0) / 110.0) + 0.22 * min(1.0, area_ratio / 0.45)
+    ready = bool(best is not None and 70 <= brightness <= 215 and sharpness >= 95 and area_ratio >= 0.30)
+    if best is None:
+        if oversized_detected:
+            reason = "Move farther - show all edges"
+        elif preferred_orientation == "portrait" and wrong_orientation_detected:
+            reason = "Turn document upright"
+        elif off_center_detected:
+            reason = "Center document in frame"
+        else:
+            reason = "Place whole document inside frame"
+    elif brightness < 70:
+        reason = "Add more light"
+    elif brightness > 215:
+        reason = "Reduce glare"
+    elif sharpness < 95:
+        reason = "Hold still - waiting for autofocus"
+    elif area_ratio < 0.30:
+        reason = "Move closer"
+    else:
+        reason = "Ready - hold still"
+    quad = np.rint(best / scale).astype("int32") if best is not None else None
+    return {
+        "score": round(score, 4), "sharpness": round(sharpness, 1),
+        "brightness": round(brightness, 1), "area_ratio": round(area_ratio, 4),
+        "ready": ready, "reason": reason,
+    }, quad
+
+
+def _camera_guide_rectangle(frame_width, frame_height, portrait=False, identity=False):
+    """Return a fixed guide for a page, passport/ID, or standard card."""
+    if portrait:
+        guide_height = int(frame_height * 0.82)
+        guide_width = min(int(frame_width * 0.58), int(guide_height / 1.414))
+        guide_height = min(guide_height, int(guide_width * 1.414))
+    else:
+        guide_ratio = 1.48 if identity else 1.586
+        guide_width = int(frame_width * (0.76 if identity else 0.80))
+        guide_height = min(int(guide_width / guide_ratio), int(frame_height * 0.72))
+        guide_width = min(guide_width, int(guide_height * guide_ratio))
+    guide_x = (frame_width - guide_width) // 2
+    guide_y = (frame_height - guide_height) // 2
+    return guide_x, guide_y, guide_width, guide_height
+
+
+def _camera_capture(title, document_mode=False, portrait_guide=False):
     import cv2
     import base64
+
+    allowed, permission_error = _request_macos_camera_permission()
+    if not allowed:
+        return {"success": False, "error": permission_error}
+    cap = None
     try:
-        cap = cv2.VideoCapture(0)
+        app_logger.info(
+            "Camera capture starting platform=%s opencv=%s document_mode=%s portrait_guide=%s",
+            sys.platform, cv2.__version__, bool(document_mode), bool(portrait_guide),
+        )
+        backend = cv2.CAP_AVFOUNDATION if sys.platform == "darwin" else cv2.CAP_ANY
+        cap = cv2.VideoCapture(0, backend)
         if not cap.isOpened():
-            queue.put({"success": False, "error": "No camera detected from OS level."})
-            return
-            
+            app_logger.warning("Camera device could not be opened backend=%s", backend)
+            return {"success": False, "error": "No authorized camera is available."}
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1920)
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 1080)
+        cap.set(cv2.CAP_PROP_AUTOFOCUS, 1)
+        app_logger.info(
+            "Camera device opened width=%s height=%s autofocus_requested=true",
+            round(cap.get(cv2.CAP_PROP_FRAME_WIDTH)),
+            round(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)),
+        )
         cv2.namedWindow(title, cv2.WINDOW_NORMAL)
         cv2.resizeWindow(title, 800, 600)
-        
+        app_logger.info("Camera preview window ready")
         captured_frame = None
+        captured_quad = None
+        recent_candidates = deque(maxlen=18)
+        stable_ready_frames = 0
+        started = time.monotonic()
+        identity_capture = document_mode and str(title).lower().startswith("identity / passport")
         while True:
             ret, frame = cap.read()
             if not ret:
                 break
-                
             display_frame = frame.copy()
-            cv2.putText(display_frame, "SPACE=Capture, ESC=Cancel", (20, 40),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)
+            frame_height, frame_width = display_frame.shape[:2]
+            metrics, quad = (
+                _document_frame_quality(
+                    frame,
+                    preferred_orientation="portrait" if portrait_guide else None,
+                )
+                if document_mode
+                else ({"score": 1.0, "ready": True, "reason": "Ready"}, None)
+            )
+            if document_mode and metrics["ready"]:
+                stable_ready_frames += 1
+                recent_candidates.append((metrics["score"], frame.copy(), metrics.copy(), quad.copy() if quad is not None else None))
+            else:
+                stable_ready_frames = 0
+                if document_mode:
+                    recent_candidates.clear()
+            display_ready = bool(document_mode and metrics["ready"] and stable_ready_frames >= 7)
+            color = (0, 210, 80) if display_ready else (0, 0, 235)
+            if document_mode:
+                guide_x, guide_y, guide_width, guide_height = _camera_guide_rectangle(
+                    frame_width, frame_height, portrait=portrait_guide, identity=identity_capture,
+                )
+                cv2.rectangle(
+                    display_frame,
+                    (guide_x, guide_y),
+                    (guide_x + guide_width, guide_y + guide_height),
+                    color, 4, cv2.LINE_AA,
+                )
+            status_text = metrics["reason"] if document_mode else "Position the client"
+            if document_mode and metrics["ready"] and not display_ready:
+                status_text = "Hold still - checking focus"
+            instruction = (
+                "PORTRAIT PAGE | Keep every edge inside the fixed frame"
+                if document_mode and portrait_guide
+                else "ID CARD / PASSPORT BIO PAGE | Keep every edge inside frame"
+                if identity_capture
+                else "CARD | Keep every edge inside the fixed frame"
+                if document_mode
+                else "SPACE=Capture | ESC=Cancel"
+            )
+            overlay = display_frame.copy()
+            cv2.rectangle(overlay, (0, 0), (frame_width, 112), (0, 0, 0), -1)
+            cv2.addWeighted(overlay, 0.68, display_frame, 0.32, 0, display_frame)
+            cv2.putText(display_frame, instruction, (20, 34), cv2.FONT_HERSHEY_SIMPLEX, 0.62, (245, 245, 245), 2, cv2.LINE_AA)
+            cv2.putText(display_frame, status_text, (20, 72), cv2.FONT_HERSHEY_SIMPLEX, 0.72, color, 2, cv2.LINE_AA)
+            controls = "AUTO when green | SPACE=Capture | ESC=Cancel" if document_mode else instruction
+            cv2.putText(display_frame, controls, (20, 102), cv2.FONT_HERSHEY_SIMPLEX, 0.50, (220, 220, 220), 1, cv2.LINE_AA)
             cv2.imshow(title, display_frame)
-            
-            key = cv2.waitKey(1)
-            # ESC key to cancel
+            key = cv2.waitKey(1) & 0xFF
             if key == 27:
                 break
-            # SPACE key to capture
-            elif key == 32:
+            if key == 32:
                 captured_frame = frame
+                captured_quad = quad.copy() if quad is not None else None
                 break
-                
-        cap.release()
-        cv2.destroyWindow(title)
-        cv2.waitKey(1) # MacOS fix to fully close the window
-        
-        if captured_frame is not None:
-            _, buffer = cv2.imencode('.png', captured_frame)
-            b64_str = base64.b64encode(buffer).decode('utf-8')
-            queue.put({"success": True, "b64": b64_str})
-        else:
-            queue.put({"success": False, "error": "Capture cancelled by user."})
+            if document_mode and stable_ready_frames >= 15 and len(recent_candidates) >= 12:
+                _, captured_frame, best_metrics, captured_quad = max(
+                    recent_candidates,
+                    key=lambda item: (item[2]["sharpness"], item[0]),
+                )
+                app_logger.info(
+                    "Camera auto-capture best score=%.3f sharpness=%s brightness=%s area=%s elapsed_ms=%s",
+                    best_metrics["score"], best_metrics["sharpness"], best_metrics["brightness"],
+                    best_metrics["area_ratio"], round((time.monotonic() - started) * 1000),
+                )
+                break
+        if captured_frame is None:
+            return {"success": False, "error": "Capture cancelled by user."}
+        processed_document = False
+        if document_mode:
+            processed_rgb, cropped = process_captured_document_array(captured_frame, captured_quad)
+            if not cropped:
+                return {
+                    "success": False,
+                    "error": "Document edges were not detected. Place the whole card or page on a contrasting background and try again.",
+                }
+            captured_frame = cv2.cvtColor(processed_rgb, cv2.COLOR_RGB2BGR)
+            processed_document = True
+            app_logger.info(
+                "Camera document processing crop=%s output=%sx%s",
+                bool(cropped), captured_frame.shape[1], captured_frame.shape[0],
+            )
+        _, buffer = cv2.imencode(".png", captured_frame)
+        return {
+            "success": True,
+            "b64": base64.b64encode(buffer).decode("utf-8"),
+            "processed_document": processed_document,
+        }
+    except Exception as exc:
+        app_logger.log_exception("camera_capture", exc)
+        return {"success": False, "error": "The camera capture failed locally."}
+    finally:
+        if cap is not None:
+            cap.release()
+        try:
+            cv2.destroyWindow(title)
+            cv2.waitKey(1)
+        except Exception:
+            pass
 
-    except Exception as e:
-        queue.put({"success": False, "error": f"OpenCV Error: {e}"})
+
+def _camera_worker(title, document_mode, portrait_guide, queue):
+    """Run the native preview on the worker process main thread."""
+    queue.put(_camera_capture(
+        title,
+        document_mode=document_mode,
+        portrait_guide=portrait_guide,
+    ))
 
 
 class Api:
@@ -442,7 +715,7 @@ class Api:
             for table in [
                 'payment_allocations', 'referral_commissions', 'penalties', 'payments',
                 'amortization_schedule', 'documents', 'guarantors', 'collateral',
-                'loans', 'clients', 'collectors', 'audit_events',
+                'document_analysis_reports', 'loans', 'clients', 'collectors', 'audit_events',
             ]:
                 c.execute(f"DELETE FROM {table}")
             # Reset auto-increment sequences
@@ -450,7 +723,7 @@ class Api:
                 "DELETE FROM sqlite_sequence WHERE name IN "
                 "('loans','payments','amortization_schedule','penalties','documents',"
                 "'referral_commissions','payment_allocations','guarantors','collateral',"
-                "'collectors','audit_events')"
+                "'document_analysis_reports','collectors','audit_events')"
             )
             conn.commit()
             conn.close()
@@ -887,6 +1160,9 @@ class Api:
                 parsed_birth = datetime.strptime(date_of_birth, "%Y-%m-%d")
                 if parsed_birth.date() > datetime.now().date():
                     raise ValueError("Date of birth cannot be in the future.")
+            id_expiry_date = str(data.get("id_expiry_date") or "").strip()
+            if id_expiry_date:
+                datetime.strptime(id_expiry_date, "%Y-%m-%d")
             gender = str(data.get("gender") or "").strip().lower()
             if gender not in {"", "female", "male", "non_binary", "prefer_not_to_say"}:
                 raise ValueError("Invalid gender value.")
@@ -902,8 +1178,9 @@ class Api:
                 INSERT INTO clients
                     (id, first_name, last_name, address, address_detail, contact, email,
                      rating, referred_by, notes, monthly_income, id_number, date_of_birth,
-                     employer, occupation, gender, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     id_type, id_expiry_date, nationality, employer, occupation, gender,
+                     created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 client_id,
                 first_name,
@@ -918,6 +1195,9 @@ class Api:
                 monthly_income,
                 str(data.get("id_number") or "").strip(),
                 date_of_birth,
+                str(data.get("id_type") or "").strip(),
+                id_expiry_date,
+                str(data.get("nationality") or "").strip(),
                 str(data.get("employer") or "").strip(),
                 str(data.get("occupation") or "").strip(),
                 gender,
@@ -953,6 +1233,8 @@ class Api:
                 parsed_birth = datetime.strptime(str(data["date_of_birth"]), "%Y-%m-%d")
                 if parsed_birth.date() > datetime.now().date():
                     raise ValueError("Date of birth cannot be in the future.")
+            if "id_expiry_date" in data and data.get("id_expiry_date"):
+                datetime.strptime(str(data["id_expiry_date"]), "%Y-%m-%d")
             if "gender" in data and str(data.get("gender") or "").lower() not in {
                 "", "female", "male", "non_binary", "prefer_not_to_say"
             }:
@@ -979,7 +1261,8 @@ class Api:
             allowed = [
                 'first_name', 'last_name', 'address', 'address_detail', 'contact', 'email',
                 'rating', 'referred_by', 'notes', 'photo_path', 'id_photo_path',
-                'monthly_income', 'social_media', 'id_number', 'date_of_birth',
+                'monthly_income', 'social_media', 'id_type', 'id_number', 'date_of_birth',
+                'id_expiry_date', 'nationality',
                 'employer', 'occupation', 'gender',
             ]
             for key in allowed:
@@ -2295,9 +2578,8 @@ class Api:
         conn.close()
         return filepath
 
-    def capture_photo_native(self, client_id, photo_type, title="Camera Capture"):
-        """Use OpenCV native window to capture a photo securely and silently. 
-        Spawns a new process to avoid macOS UI main thread crash from pywebview."""
+    def _capture_camera_image(self, title, document_mode=False, portrait_guide=False):
+        """Capture one image and return a PNG data URL."""
         try:
             import multiprocessing
             import queue
@@ -2305,10 +2587,25 @@ class Api:
                 multiprocessing.set_start_method('spawn')
             except RuntimeError:
                 pass # context already set
-            
+
+            # macOS Cocoa windows must be created on a process main thread.
+            # Preflight TCC in the signed parent, then let the dedicated camera
+            # process own the native preview and capture loop.
+            allowed, permission_error = _request_macos_camera_permission()
+            if not allowed:
+                return {"success": False, "error": permission_error}
+
             q = multiprocessing.Queue()
-            p = multiprocessing.Process(target=_camera_worker, args=(title, q))
+            p = multiprocessing.Process(
+                target=_camera_worker,
+                args=(title, document_mode, portrait_guide, q),
+            )
+            p.daemon = True
             p.start()
+            app_logger.info(
+                "Camera worker started pid=%s document_mode=%s portrait_guide=%s",
+                p.pid, bool(document_mode), bool(portrait_guide),
+            )
             
             # Read from the queue before joining to prevent deadlocks (pipe buffer full).
             result = None
@@ -2323,16 +2620,362 @@ class Api:
             
             if result:
                 if result.get("success"):
-                    data_url = f"data:image/png;base64,{result['b64']}"
-                    self.save_photo(client_id, data_url, photo_type)
-                    return {"success": True, "message": "Photo captured and updated!"}
-                else:
-                    return {"success": False, "error": result.get("error")}
-            else:
-                return {"success": False, "error": "Camera process failed to return data."}
+                    marker = f";{CAPTURE_PROCESSED_MARKER}" if result.get("processed_document") else ""
+                    return {
+                        "success": True,
+                        "data": f"data:image/png{marker};base64,{result['b64']}",
+                    }
+                return {"success": False, "error": result.get("error")}
+            return {"success": False, "error": "Camera process failed to return data."}
 
         except Exception as e:
+            app_logger.log_exception("camera_process", e)
             return {"success": False, "error": f"Camera spawn error: {e}"}
+
+    def capture_photo_native(self, client_id, photo_type, title="Camera Capture"):
+        """Capture and immediately attach a profile or identity photo."""
+        normalized_type = str(photo_type or "").strip().lower()
+        if normalized_type not in {"photo", "id"}:
+            return {"success": False, "error": "Photo type must be profile or ID."}
+        result = self._capture_camera_image(title, document_mode=normalized_type == "id")
+        if not result.get("success"):
+            return result
+        image_data = result["data"]
+        if normalized_type == "photo":
+            image_data = extract_identity_portrait(image_data)
+            if not image_data:
+                return {
+                    "success": False,
+                    "error": "No clear face was detected. Face the camera, leave space above the head, and try again.",
+                }
+        self.save_photo(client_id, image_data, normalized_type)
+        return {
+            "success": True,
+            "message": (
+                "Profile photo detected, centered, and updated!"
+                if normalized_type == "photo"
+                else "ID photo captured and updated!"
+            ),
+        }
+
+    def capture_identity_side_native(self, side="front"):
+        """Capture an unsaved identity side for new-client OCR and review."""
+        normalized_side = str(side or "front").strip().lower()
+        if normalized_side not in {"front", "back"}:
+            return {"success": False, "error": "Identity side must be front or back."}
+        label = "Front" if normalized_side == "front" else "Back"
+        return self._capture_camera_image(
+            f"Identity / Passport {label} - automatic quality capture",
+            document_mode=True,
+        )
+
+    def capture_document_native(self, title="Document - automatic quality capture"):
+        """Capture a general client document with the shared document renderer."""
+        return self._capture_camera_image(
+            str(title or "Document capture"),
+            document_mode=True,
+            portrait_guide=True,
+        )
+
+    def scan_client_document_native(self, client_id):
+        """Scan one or more pages, save them to a client, and analyze the dossier."""
+        return self._scan_physical_files(client_id=client_id)
+
+    def scan_identity_side_physical(self, side="front"):
+        """Acquire one passport/identity side from a flatbed or feeder scanner."""
+        normalized_side = str(side or "front").strip().lower()
+        if normalized_side not in {"front", "back"}:
+            return {"success": False, "error": "Identity side must be front or back."}
+        result = self._scan_physical_files(identity_only=True)
+        if result.get("success"):
+            result["side"] = normalized_side
+            result["name"] = f"scanner-{normalized_side}.png"
+        return result
+
+    def _scan_physical_files(self, client_id=None, identity_only=False):
+        """Run the platform scanner once and return or persist validated output."""
+        safe_client_name = ""
+        if not identity_only:
+            client = self.get_client(client_id)
+            if not client:
+                return {"success": False, "error": "Client not found."}
+            client_name = " ".join(
+                part for part in (client.get("first_name"), client.get("last_name")) if part
+            ).strip() or str(client_id)
+            safe_client_name = "".join(
+                "-" if char in '\\/:*?"<>|' else char for char in client_name
+            ).strip(" .-")[:80] or str(client_id)
+
+        try:
+            with tempfile.TemporaryDirectory(prefix="lending-pro-scanner-") as scan_directory:
+                result_path = os.path.join(scan_directory, "result.json")
+                if sys.platform == "darwin":
+                    helper = os.path.join(os.path.dirname(os.path.abspath(__file__)), "native_scanner.py")
+                    completed = subprocess.run(
+                        ([sys.executable, "--native-scanner"] if getattr(sys, "frozen", False)
+                         else [sys.executable, helper]) + [result_path, scan_directory],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.PIPE,
+                        text=True,
+                        check=False,
+                    )
+                    if completed.returncode and not os.path.isfile(result_path):
+                        app_logger.error("Native scanner helper exited code=%s", completed.returncode)
+                        return {"success": False, "error": "The scanner window closed unexpectedly."}
+                elif sys.platform == "win32":
+                    output_path = os.path.join(scan_directory, "Lending-Pro-Scan.png")
+                    escaped_path = output_path.replace("'", "''")
+                    powershell = (
+                        "$ErrorActionPreference='Stop';"
+                        "$dialog=New-Object -ComObject WIA.CommonDialog;"
+                        "$image=$dialog.ShowAcquireImage(1,4,0,'{B96B3CAF-0728-11D3-9D7B-0000F81EF32E}',$true,$true,$false);"
+                        f"if($null -ne $image){{$image.SaveFile('{escaped_path}')}}"
+                    )
+                    completed = subprocess.run(
+                        ["powershell.exe", "-NoProfile", "-STA", "-Command", powershell],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.PIPE,
+                        text=True,
+                        check=False,
+                    )
+                    payload = {
+                        "success": completed.returncode == 0 and os.path.isfile(output_path),
+                        "cancelled": completed.returncode == 0 and not os.path.isfile(output_path),
+                        "files": [output_path] if os.path.isfile(output_path) else [],
+                    }
+                    if completed.returncode:
+                        payload["error"] = "Windows could not acquire an image from the scanner."
+                    with open(result_path, "w", encoding="utf-8") as result_file:
+                        json.dump(payload, result_file)
+                else:
+                    scanimage = subprocess.run(
+                        ["sh", "-c", "command -v scanimage"],
+                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, check=False,
+                    ).stdout.strip()
+                    if not scanimage:
+                        return {"success": False, "error": "No supported scanner service is installed."}
+                    output_path = os.path.join(scan_directory, "Lending-Pro-Scan.png")
+                    completed = subprocess.run(
+                        [scanimage, "--format=png", "--resolution", "300", f"--output-file={output_path}"],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, check=False,
+                    )
+                    with open(result_path, "w", encoding="utf-8") as result_file:
+                        json.dump({
+                            "success": completed.returncode == 0 and os.path.isfile(output_path),
+                            "files": [output_path] if os.path.isfile(output_path) else [],
+                            "error": "Scanner acquisition failed." if completed.returncode else "",
+                        }, result_file)
+
+                if not os.path.isfile(result_path):
+                    return {"success": False, "error": "The scanner did not return a document."}
+                with open(result_path, "r", encoding="utf-8") as result_file:
+                    scan_result = json.load(result_file)
+                if not scan_result.get("success"):
+                    if scan_result.get("cancelled"):
+                        return {"success": False, "cancelled": True}
+                    return {"success": False, "error": scan_result.get("error") or "No page was scanned."}
+
+                allowed_extensions = {".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff"}
+                scan_root = os.path.realpath(scan_directory)
+                valid_files = []
+                for raw_path in scan_result.get("files") or []:
+                    path = os.path.realpath(str(raw_path))
+                    extension = os.path.splitext(path)[1].lower()
+                    if os.path.commonpath((scan_root, path)) != scan_root:
+                        continue
+                    if extension not in allowed_extensions or not os.path.isfile(path):
+                        continue
+                    if os.path.getsize(path) > 100 * 1024 * 1024:
+                        return {"success": False, "error": "A scanned file exceeds the 100 MB safety limit."}
+                    valid_files.append((path, extension))
+                if not valid_files:
+                    return {"success": False, "error": "The scanner returned no supported PDF or image."}
+
+                if identity_only:
+                    path, extension = valid_files[0]
+                    from PIL import Image, ImageOps
+
+                    if extension == ".pdf":
+                        import pypdfium2 as pdfium
+
+                        pdf = pdfium.PdfDocument(path)
+                        if len(pdf) < 1:
+                            return {"success": False, "error": "The scanned PDF has no page."}
+                        image = pdf[0].render(scale=300 / 72).to_pil()
+                    else:
+                        with Image.open(path) as source:
+                            source.seek(0)
+                            image = ImageOps.exif_transpose(source).convert("RGB")
+                    image = image.convert("RGB")
+                    image.thumbnail((3200, 3200), Image.Resampling.LANCZOS)
+                    buffer = io.BytesIO()
+                    image.save(buffer, format="JPEG", quality=94, optimize=True, dpi=(300, 300))
+                    if buffer.tell() > 15 * 1024 * 1024:
+                        return {"success": False, "error": "The scanned identity image is too large."}
+                    return {
+                        "success": True,
+                        "data": "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode("ascii"),
+                        "pages_received": len(valid_files),
+                    }
+
+                saved_names = []
+                for index, (path, extension) in enumerate(valid_files, start=1):
+                    part = f" - Part {index}" if len(valid_files) > 1 else ""
+                    filename = f"Scanned document - {safe_client_name}{part}{extension}"
+                    with open(path, "rb") as scanned_file:
+                        encoded = base64.b64encode(scanned_file.read()).decode("ascii")
+                    self.save_document(client_id, encoded, filename, "other")
+                    saved_names.append(filename)
+
+            analysis = self.analyze_all_client_documents(client_id)
+            return {
+                "success": True,
+                "count": len(saved_names),
+                "documents": saved_names,
+                "analysis": analysis,
+                "message": f"{len(saved_names)} scanned document(s) saved and analyzed locally.",
+            }
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            app_logger.log_exception("scan_physical_files", exc)
+            return {"success": False, "error": "The scanner could not return a usable document."}
+        except Exception as exc:
+            app_logger.log_exception("scan_physical_files", exc)
+            return {"success": False, "error": "Physical scanner acquisition failed locally."}
+
+    def scan_identity_document(self, front_data, back_data=""):
+        """Run fully local OCR on one or two identity-document images."""
+        try:
+            result = scan_identity_images(front_data, back_data)
+            return {"success": True, **result}
+        except IdentityOcrError as e:
+            return {"success": False, "error": str(e)}
+        except Exception as e:
+            # Never include OCR text or image contents in logs or error responses.
+            app_logger.log_exception("scan_identity_document", e)
+            return {"success": False, "error": "Identity recognition failed locally."}
+
+    def save_identity_documents(self, client_id, documents, document_name, profile_portrait=""):
+        """Atomically attach named front/back identity images to a client profile."""
+        label = " ".join(str(document_name or "").split()).strip(" .")
+        if not label:
+            return {"success": False, "error": "Enter a document name."}
+        if len(label) > 120:
+            return {"success": False, "error": "Document name must be 120 characters or fewer."}
+        if not isinstance(documents, list) or not documents or len(documents) > 2:
+            return {"success": False, "error": "Attach the front and/or back identity image."}
+
+        normalized_documents = []
+        portrait_bytes = None
+        seen_sides = set()
+        try:
+            for item in documents:
+                if not isinstance(item, dict):
+                    raise ValueError("Invalid identity document data.")
+                side = str(item.get("side") or "").strip().lower()
+                if side not in {"front", "back"} or side in seen_sides:
+                    raise ValueError("Identity sides must be unique front/back images.")
+                seen_sides.add(side)
+                normalized = validated_identity_image_data_url(str(item.get("data") or ""))
+                image_bytes = base64.b64decode(normalized.split(",", 1)[1], validate=True)
+                normalized_documents.append((side, image_bytes))
+            if profile_portrait:
+                normalized_portrait = validated_profile_portrait_data_url(str(profile_portrait))
+                portrait_bytes = base64.b64decode(
+                    normalized_portrait.split(",", 1)[1], validate=True
+                )
+        except (IdentityOcrError, ValueError, binascii.Error) as e:
+            return {"success": False, "error": str(e)}
+
+        conn = get_connection()
+        written_paths = []
+        try:
+            c = conn.cursor()
+            c.execute("SELECT id, photo_path FROM clients WHERE id = ?", (client_id,))
+            client_row = c.fetchone()
+            if not client_row:
+                raise ValueError("Client not found.")
+
+            now = datetime.now()
+            for index, (side, image_bytes) in enumerate(normalized_documents):
+                timestamp = now.strftime("%Y%m%d_%H%M%S_%f")
+                filepath = os.path.join(
+                    MEDIA_DIR,
+                    "ids",
+                    f"{client_id}_identity_{timestamp}_{index}_{side}.png",
+                )
+                with open(filepath, "wb") as image_file:
+                    image_file.write(image_bytes)
+                written_paths.append(filepath)
+                description = f"{label} — {'Front' if side == 'front' else 'Back'}"
+                c.execute("""
+                    INSERT INTO documents
+                        (client_id, file_path, file_type, description, created_at)
+                    VALUES (?, ?, 'id', ?, ?)
+                """, (client_id, filepath, description, now.isoformat()))
+                if side == "front":
+                    c.execute(
+                        "UPDATE clients SET id_photo_path = ?, updated_at = ? WHERE id = ?",
+                        (filepath, now.isoformat(), client_id),
+                    )
+
+            existing_photo_path = str(client_row["photo_path"] or "").strip()
+            replaceable_identity_portrait = bool(
+                existing_photo_path
+                and "_identity_portrait_" in os.path.basename(existing_photo_path)
+            )
+            profile_photo_created = False
+            profile_photo_updated = False
+            if portrait_bytes and (not existing_photo_path or replaceable_identity_portrait):
+                portrait_path = os.path.join(
+                    MEDIA_DIR,
+                    "photos",
+                    f"{client_id}_identity_portrait_{now.strftime('%Y%m%d_%H%M%S_%f')}.png",
+                )
+                with open(portrait_path, "wb") as portrait_file:
+                    portrait_file.write(portrait_bytes)
+                written_paths.append(portrait_path)
+                c.execute(
+                    "UPDATE clients SET photo_path = ?, updated_at = ? WHERE id = ?",
+                    (portrait_path, now.isoformat(), client_id),
+                )
+                profile_photo_created = not existing_photo_path
+                profile_photo_updated = replaceable_identity_portrait
+
+            self._audit_event(c, "identity_documents_attached", "client", client_id, {
+                "document_name": label,
+                "sides": sorted(seen_sides),
+                "profile_photo_created": profile_photo_created,
+                "profile_photo_updated": profile_photo_updated,
+            })
+            conn.commit()
+            return {
+                "success": True,
+                "count": len(normalized_documents),
+                "document_name": label,
+                "profile_photo_created": profile_photo_created,
+                "profile_photo_updated": profile_photo_updated,
+            }
+        except (OSError, TypeError, ValueError) as e:
+            conn.rollback()
+            for filepath in written_paths:
+                try:
+                    if os.path.exists(filepath):
+                        os.remove(filepath)
+                except OSError:
+                    pass
+            return {"success": False, "error": str(e)}
+        except Exception as e:
+            conn.rollback()
+            for filepath in written_paths:
+                try:
+                    if os.path.exists(filepath):
+                        os.remove(filepath)
+                except OSError:
+                    pass
+            app_logger.log_exception("save_identity_documents", e)
+            return {"success": False, "error": "Could not save the identity documents."}
+        finally:
+            conn.close()
 
     def save_document(self, client_id, base64_data, filename, doc_type="other"):
         """Save an uploaded document."""
@@ -2427,6 +3070,237 @@ class Api:
         result = rows_to_list(c.fetchall())
         conn.close()
         return result
+
+    def analyze_client_documents(self, client_id, document_ids):
+        """Run a local, source-backed consistency analysis on selected documents."""
+        if not isinstance(document_ids, list) or not document_ids:
+            return {"success": False, "error": "Select at least one document to analyze."}
+        try:
+            normalized_ids = []
+            for value in document_ids[:50]:
+                document_id = int(value)
+                if document_id not in normalized_ids:
+                    normalized_ids.append(document_id)
+        except (TypeError, ValueError):
+            return {"success": False, "error": "The document selection is invalid."}
+
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("SELECT * FROM clients WHERE id = ?", (client_id,))
+            profile_row = c.fetchone()
+            if not profile_row:
+                return {"success": False, "error": "Client not found."}
+            placeholders = ",".join("?" for _ in normalized_ids)
+            c.execute(
+                f"SELECT * FROM documents WHERE client_id = ? AND id IN ({placeholders}) ORDER BY created_at",
+                [client_id, *normalized_ids],
+            )
+            documents = rows_to_list(c.fetchall())
+            if len(documents) != len(normalized_ids):
+                return {"success": False, "error": "One or more selected documents do not belong to this client."}
+            managed_root = os.path.realpath(APP_SUPPORT_DIR)
+            for document in documents:
+                document_path = os.path.realpath(str(document.get("file_path") or ""))
+                try:
+                    inside_managed_storage = os.path.commonpath([managed_root, document_path]) == managed_root
+                except ValueError:
+                    inside_managed_storage = False
+                if not inside_managed_storage:
+                    return {"success": False, "error": "A selected document is outside the managed application storage."}
+            profile = dict_from_row(profile_row)
+        finally:
+            conn.close()
+
+        try:
+            report = analyze_documents(profile, documents)
+        except DocumentAnalysisError as exc:
+            return {"success": False, "error": str(exc)}
+        except Exception as exc:
+            # Document contents are deliberately excluded from logs.
+            app_logger.log_exception("analyze_client_documents", exc)
+            return {"success": False, "error": "The local document analysis could not be completed."}
+
+        return self._persist_document_analysis(client_id, normalized_ids, report)
+
+    def _persist_document_analysis(self, client_id, document_ids, report):
+        """Persist one immutable report and its audit event."""
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("""
+                INSERT INTO document_analysis_reports (
+                    client_id, status, analyzer_version, summary_json,
+                    documents_json, facts_json, issues_json, warnings_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                client_id,
+                report["summary"]["status"],
+                report["analyzer_version"],
+                json.dumps(report["summary"], ensure_ascii=False),
+                json.dumps(report["documents"], ensure_ascii=False),
+                json.dumps(report["facts"], ensure_ascii=False),
+                json.dumps(report["issues"], ensure_ascii=False),
+                json.dumps(report["warnings"], ensure_ascii=False),
+                report["created_at"],
+            ))
+            report_id = c.lastrowid
+            self._audit_event(c, "document_consistency_analyzed", "client", client_id, {
+                "report_id": report_id,
+                "document_ids": document_ids,
+                "status": report["summary"]["status"],
+                "issue_count": len(report["issues"]),
+                "analyzer_version": report["analyzer_version"],
+            })
+            conn.commit()
+            return {"success": True, "id": report_id, **report}
+        except Exception as exc:
+            conn.rollback()
+            app_logger.log_exception("save_document_analysis", exc)
+            return {"success": False, "error": "The analysis completed but its report could not be saved."}
+        finally:
+            conn.close()
+
+    def analyze_all_client_documents(self, client_id):
+        """Incrementally analyze supported documents, reusing prior extracted facts."""
+        conn = get_connection()
+        try:
+            rows = conn.execute(
+                "SELECT * FROM documents WHERE client_id = ? ORDER BY created_at",
+                (client_id,),
+            ).fetchall()
+            documents = [dict_from_row(row) for row in rows
+                if os.path.splitext(str(row["file_path"] or ""))[1].lower()
+                in {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff"}
+            ]
+            profile_row = conn.execute("SELECT * FROM clients WHERE id = ?", (client_id,)).fetchone()
+        finally:
+            conn.close()
+        supported_ids = [int(document["id"]) for document in documents]
+        if not supported_ids:
+            return {"success": False, "error": "No supported PDF or image is attached to this client."}
+        if not profile_row:
+            return {"success": False, "error": "Client not found."}
+
+        latest = self.get_latest_document_analysis(client_id)
+        current_ids = set(supported_ids)
+        prior_ids = {
+            int(document.get("id")) for document in (latest or {}).get("documents", [])
+            if document.get("id") is not None
+        }
+        new_ids = current_ids - prior_ids
+        if not latest or not prior_ids.issubset(current_ids) or not new_ids:
+            return self.analyze_client_documents(client_id, supported_ids)
+
+        new_documents = [document for document in documents if int(document["id"]) in new_ids]
+        managed_root = os.path.realpath(APP_SUPPORT_DIR)
+        for document in new_documents:
+            path = os.path.realpath(str(document.get("file_path") or ""))
+            try:
+                if os.path.commonpath([managed_root, path]) != managed_root:
+                    return {"success": False, "error": "A selected document is outside the managed application storage."}
+            except ValueError:
+                return {"success": False, "error": "A selected document is outside the managed application storage."}
+        try:
+            new_report = analyze_documents(dict_from_row(profile_row), new_documents)
+        except DocumentAnalysisError as exc:
+            return {"success": False, "error": str(exc)}
+        except Exception as exc:
+            app_logger.log_exception("analyze_new_client_documents", exc)
+            return {"success": False, "error": "The new document could not be analyzed locally."}
+
+        previous_documents = [
+            document for document in latest.get("documents", [])
+            if int(document.get("id", -1)) in current_ids
+        ]
+        previous_facts = [
+            fact for fact in latest.get("facts", [])
+            if int((fact.get("source") or {}).get("document_id", -1)) in current_ids
+        ]
+        combined_documents = previous_documents + new_report["documents"]
+        combined_facts = deduplicate_facts(previous_facts + new_report["facts"])
+        issues = compare_facts(dict_from_row(profile_row), combined_facts)
+        ocr_pages = sum(int(document.get("ocr_pages") or 0) for document in combined_documents)
+        pages = sum(int(document.get("page_count") or 0) for document in combined_documents)
+        summary = {
+            "documents_analyzed": len(combined_documents),
+            "pages_analyzed": pages,
+            "readable_pages": pages,
+            "ocr_pages": ocr_pages,
+            "average_ocr_confidence": new_report["summary"].get("average_ocr_confidence"),
+            "facts_extracted": len(combined_facts),
+            "high_issues": sum(1 for issue in issues if issue["severity"] == "high"),
+            "medium_issues": sum(1 for issue in issues if issue["severity"] == "medium"),
+            "status": "review_required" if issues else "no_mismatch_detected",
+            "incremental": True,
+            "new_documents_processed": len(new_documents),
+        }
+        summary["dossier_reliability"] = calculate_dossier_score(combined_facts, issues)
+        summary["recommendations"] = recommend_next_evidence(combined_facts, issues)
+        summary["conditional_guidance"] = build_conditional_guidance(
+            summary["dossier_reliability"], combined_facts, issues, summary["recommendations"]
+        )
+        combined_report = {
+            "analyzer_version": ANALYZER_VERSION,
+            "summary": summary,
+            "documents": combined_documents,
+            "facts": combined_facts,
+            "issues": issues,
+            "warnings": list(latest.get("warnings", [])) + list(new_report.get("warnings", [])),
+            "created_at": datetime.now().isoformat(),
+        }
+        return self._persist_document_analysis(client_id, supported_ids, combined_report)
+
+    def get_latest_document_analysis(self, client_id):
+        """Return the latest persisted document consistency report."""
+        conn = get_connection()
+        try:
+            row = conn.execute("""
+                SELECT * FROM document_analysis_reports
+                WHERE client_id = ? ORDER BY created_at DESC, id DESC LIMIT 1
+            """, (client_id,)).fetchone()
+            if not row:
+                return None
+            report = dict_from_row(row)
+            for column, target in (
+                ("summary_json", "summary"), ("documents_json", "documents"),
+                ("facts_json", "facts"), ("issues_json", "issues"),
+                ("warnings_json", "warnings"),
+            ):
+                try:
+                    report[target] = json.loads(report.pop(column) or ("{}" if target == "summary" else "[]"))
+                except (TypeError, ValueError):
+                    report[target] = {} if target == "summary" else []
+            current_ids = {
+                int(item["id"])
+                for item in conn.execute("SELECT id FROM documents WHERE client_id = ?", (client_id,)).fetchall()
+            }
+            report["documents"] = [
+                document for document in report["documents"]
+                if int(document.get("id", -1)) in current_ids
+            ]
+            report["facts"] = [
+                fact for fact in report["facts"]
+                if int((fact.get("source") or {}).get("document_id", -1)) in current_ids
+            ]
+            report["facts"] = deduplicate_facts(report["facts"])
+            profile_row = conn.execute("SELECT * FROM clients WHERE id = ?", (client_id,)).fetchone()
+            if profile_row:
+                report["issues"] = compare_facts(dict_from_row(profile_row), report["facts"])
+                report["summary"]["status"] = "review_required" if report["issues"] else "no_mismatch_detected"
+                report["summary"]["documents_analyzed"] = len(report["documents"])
+                report["summary"]["facts_extracted"] = len(report["facts"])
+                report["summary"]["high_issues"] = sum(1 for issue in report["issues"] if issue["severity"] == "high")
+                report["summary"]["medium_issues"] = sum(1 for issue in report["issues"] if issue["severity"] == "medium")
+                report["summary"]["dossier_reliability"] = calculate_dossier_score(report["facts"], report["issues"])
+                report["summary"]["recommendations"] = recommend_next_evidence(report["facts"], report["issues"])
+                report["summary"]["conditional_guidance"] = build_conditional_guidance(
+                    report["summary"]["dossier_reliability"],
+                    report["facts"], report["issues"], report["summary"]["recommendations"]
+                )
+            return report
+        finally:
+            conn.close()
 
     def get_file_as_base64(self, filepath):
         """Read a file and return as base64 for display."""
@@ -3029,7 +3903,7 @@ class Api:
     def get_app_info(self):
         """Get application info."""
         return {
-            "version": "1.5.1",
+            "version": "1.6.0",
             "name": APP_NAME,
             "demo_only": self._is_restricted_demo(),
             "demo_edition": self._demo_only,
@@ -3680,6 +4554,7 @@ end tell
                 server.server_close()
             except Exception as e:
                 result["server_error"] = str(e)
+        release_ocr_engine()
         return result
 
     def quit_app(self, force_backup=True):

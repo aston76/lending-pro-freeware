@@ -29,6 +29,7 @@ pyinstaller \
     --onedir \
     $([ -f icon.icns ] && echo "--icon icon.icns") \
     --add-data "web:web" \
+    --add-data "models:models" \
     --osx-bundle-identifier com.phlending.pro \
     --hidden-import "webview" \
     --hidden-import "webview.platforms.cocoa" \
@@ -44,14 +45,24 @@ pyinstaller \
     --hidden-import "googleapiclient" \
     --hidden-import "dateutil" \
     --hidden-import "dateutil.relativedelta" \
+    --hidden-import "rapidocr" \
+    --hidden-import "onnxruntime" \
+    --hidden-import "pypdfium2" \
+    --hidden-import "AVFoundation" \
+    --hidden-import "Quartz" \
     --collect-all "webview" \
+    --collect-all "rapidocr" \
+    --collect-all "onnxruntime" \
+    --collect-all "pypdfium2" \
+    --collect-all "AVFoundation" \
+    --collect-all "Quartz" \
     main.py
 
 # 5. Add permissions to Info.plist
 PLIST="dist/Lending Pro Freeware.app/Contents/Info.plist"
 if [ -f "$PLIST" ]; then
     echo "📋 Adding macOS permissions..."
-    /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Lending Pro Freeware needs camera access to capture client photos'" "$PLIST" 2>/dev/null || true
+    /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Lending Pro Freeware needs camera access to capture client photos and identity-document images for local OCR'" "$PLIST" 2>/dev/null || true
     /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 'Lending Pro Freeware needs photo library access to import documents'" "$PLIST" 2>/dev/null || true
     /usr/libexec/PlistBuddy -c "Add :NSDesktopFolderUsageDescription string 'Lending Pro Freeware needs folder access to save backups'" "$PLIST" 2>/dev/null || true
     /usr/libexec/PlistBuddy -c "Add :NSDocumentsFolderUsageDescription string 'Lending Pro Freeware needs Documents access to save exports'" "$PLIST" 2>/dev/null || true

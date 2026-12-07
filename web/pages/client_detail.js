@@ -4,11 +4,15 @@
  */
 const ClientDetailPage = {
     clientId: null,
+    identityProfileSnapshot: null,
 
     async render(clientId) {
         this.clientId = clientId;
         const content = document.getElementById('page-content');
-        const client = await App.api('get_client', clientId);
+        const [client, latestAnalysis] = await Promise.all([
+            App.api('get_client', clientId),
+            App.api('get_latest_document_analysis', clientId)
+        ]);
 
         if (!client) {
             content.innerHTML = UI.emptyState('user-x', 'Client Not Found', 'This client does not exist.');
@@ -26,6 +30,7 @@ const ClientDetailPage = {
         const dti = income > 0 ? ((totalMonthlyPayment / income) * 100).toFixed(1) : null;
         const dtiHigh = dti && parseFloat(dti) > 40;
         const age = client.date_of_birth ? Math.max(0, Math.floor((Date.now() - new Date(client.date_of_birth).getTime()) / 31557600000)) : null;
+        const safe = UI.escapeHtml;
 
         const pendingPenalties = (client.penalties || []).filter(p => p.status === 'pending');
         const totalPenalties = pendingPenalties.reduce((s, p) => s + p.amount, 0);
@@ -59,8 +64,8 @@ const ClientDetailPage = {
                             </button>
                         </div>
 
-                        <h2 class="text-xl font-bold text-gray-800 dark:text-white">${client.first_name} ${client.last_name}</h2>
-                        <p class="text-sm text-gray-500 dark:text-slate-400 font-mono">${client.id}</p>
+                        <h2 class="text-xl font-bold text-gray-800 dark:text-white">${safe(client.first_name)} ${safe(client.last_name)}</h2>
+                        <p class="text-sm text-gray-500 dark:text-slate-400 font-mono">${safe(client.id)}</p>
                         <div class="mt-2">${UI.starRating(client.rating)}</div>
 
                         ${dti !== null ? `
@@ -93,9 +98,9 @@ const ClientDetailPage = {
                             <div class="flex justify-between items-center">
                                 <span class="text-gray-500 dark:text-slate-300">Phone</span>
                                 <div class="flex items-center gap-1.5">
-                                    <span class="font-bold text-gray-800 dark:text-gray-100">${client.contact || '—'}</span>
+                                    <span class="font-bold text-gray-800 dark:text-gray-100">${safe(client.contact || '—')}</span>
                                     ${client.contact && client.contact.trim().length > 3 ? `
-                                    <button onclick="ClientDetailPage.testPhoneNumber('${(client.contact || '').replace(/'/g, "\\'")}')"
+                                    <button onclick="ClientDetailPage.testPhoneNumber(decodeURIComponent('${encodeURIComponent(client.contact || '')}'))"
                                             class="flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-500 hover:bg-blue-100 dark:hover:bg-blue-900/40 hover:text-blue-600 transition-all duration-150 flex-shrink-0"
                                             title="Send a test SMS to this number">
                                         <i data-lucide="send" class="w-3 h-3"></i>
@@ -103,27 +108,30 @@ const ClientDetailPage = {
                                     </button>` : ''}
                                 </div>
                             </div>
-                            ${client.email ? `<div class="flex justify-between items-center"><span class="text-gray-500 dark:text-slate-300">Email</span><a href="mailto:${client.email}" class="font-medium text-blue-600 dark:text-blue-400 hover:underline text-xs truncate max-w-[160px]">${client.email}</a></div>` : ''}
+                            ${client.email ? `<div class="flex justify-between items-center"><span class="text-gray-500 dark:text-slate-300">Email</span><a href="mailto:${encodeURIComponent(client.email)}" class="font-medium text-blue-600 dark:text-blue-400 hover:underline text-xs truncate max-w-[160px]">${safe(client.email)}</a></div>` : ''}
                             <div class="flex items-start justify-between gap-2">
                                 <span class="text-gray-500 dark:text-slate-300 flex-shrink-0">Address</span>
                                 <div class="flex items-center gap-1 justify-end">
-                                    <span class="font-medium text-right text-xs text-gray-700 dark:text-gray-200">${client.address || '—'}</span>
+                                    <span class="font-medium text-right text-xs text-gray-700 dark:text-gray-200">${safe(client.address || '—')}</span>
                                     ${client.address ? `
-                                    <button onclick="ClientsPage.openMapForAddress('${(client.address || '').replace(/'/g, "\\'")}')"
+                                    <button onclick="ClientsPage.openMapForAddress(decodeURIComponent('${encodeURIComponent(client.address || '')}'))"
                                             class="text-blue-500 hover:text-blue-600 flex-shrink-0" title="View on map">
                                         <i data-lucide="map-pin" class="w-3.5 h-3.5"></i>
                                     </button>` : ''}
                                 </div>
                             </div>
-                            ${client.address_detail ? `<div class="flex justify-between"><span class="text-gray-500 dark:text-slate-300">Details</span><span class="font-medium text-right text-xs text-gray-500 dark:text-gray-400 italic max-w-[160px]">${client.address_detail}</span></div>` : ''}
+                            ${client.address_detail ? `<div class="flex justify-between"><span class="text-gray-500 dark:text-slate-300">Details</span><span class="font-medium text-right text-xs text-gray-500 dark:text-gray-400 italic max-w-[160px]">${safe(client.address_detail)}</span></div>` : ''}
                             <div class="flex justify-between">
                                 <span class="text-gray-500 dark:text-slate-300">Monthly Income</span>
                                 <span class="font-bold ${income === 0 ? 'text-gray-400 dark:text-slate-500' : 'text-gray-800 dark:text-gray-100'}">${income > 0 ? UI.formatCurrency(income) : 'Not set'}</span>
                             </div>
-                            ${client.id_number ? `<div class="flex justify-between"><span class="text-gray-500 dark:text-slate-300">ID Number</span><span class="font-medium text-right">${client.id_number}</span></div>` : ''}
+                            ${client.id_type ? `<div class="flex justify-between"><span class="text-gray-500 dark:text-slate-300">ID Type</span><span class="font-medium text-right">${safe(client.id_type)}</span></div>` : ''}
+                            ${client.id_number ? `<div class="flex justify-between"><span class="text-gray-500 dark:text-slate-300">ID Number</span><span class="font-medium text-right">${safe(client.id_number)}</span></div>` : ''}
                             ${client.date_of_birth ? `<div class="flex justify-between"><span class="text-gray-500 dark:text-slate-300">Date of Birth</span><span class="font-medium">${UI.formatDate(client.date_of_birth)}${age !== null ? ` (${age})` : ''}</span></div>` : ''}
-                            ${client.employer ? `<div class="flex justify-between"><span class="text-gray-500 dark:text-slate-300">Employer</span><span class="font-medium text-right">${client.employer}</span></div>` : ''}
-                            ${client.occupation ? `<div class="flex justify-between"><span class="text-gray-500 dark:text-slate-300">Occupation</span><span class="font-medium text-right">${client.occupation}</span></div>` : ''}
+                            ${client.nationality ? `<div class="flex justify-between"><span class="text-gray-500 dark:text-slate-300">Nationality</span><span class="font-medium text-right">${safe(client.nationality)}</span></div>` : ''}
+                            ${client.id_expiry_date ? `<div class="flex justify-between"><span class="text-gray-500 dark:text-slate-300">ID Expiry</span><span class="font-medium">${UI.formatDate(client.id_expiry_date)}</span></div>` : ''}
+                            ${client.employer ? `<div class="flex justify-between"><span class="text-gray-500 dark:text-slate-300">Employer</span><span class="font-medium text-right">${safe(client.employer)}</span></div>` : ''}
+                            ${client.occupation ? `<div class="flex justify-between"><span class="text-gray-500 dark:text-slate-300">Occupation</span><span class="font-medium text-right">${safe(client.occupation)}</span></div>` : ''}
                             ${client.gender ? `<div class="flex justify-between"><span class="text-gray-500 dark:text-slate-300">Gender</span><span class="font-medium capitalize">${client.gender.replaceAll('_', ' ')}</span></div>` : ''}
                         </div>
                         <button onclick="ClientDetailPage.editClient()" class="btn btn-outline btn-sm w-full mt-3">
@@ -137,7 +145,7 @@ const ClientDetailPage = {
                         <h4 class="font-bold text-gray-800 dark:text-white mb-2 flex items-center gap-2">
                             <i data-lucide="file-text" class="w-4 h-4 text-purple-500"></i> Notes
                         </h4>
-                        <p class="text-sm font-medium text-gray-700 dark:text-gray-200 whitespace-pre-wrap">${client.notes}</p>
+                        <p class="text-sm font-medium text-gray-700 dark:text-gray-200 whitespace-pre-wrap">${safe(client.notes)}</p>
                     </div>` : ''}
 
                     <!-- Referral -->
@@ -305,37 +313,46 @@ const ClientDetailPage = {
                                 <i data-lucide="paperclip" class="w-5 h-5 text-blue-500"></i> Documents
                             </h4>
                             <div class="flex gap-2 flex-wrap">
-                                <button onclick="ClientDetailPage.captureIdPhoto()" class="btn btn-ghost btn-sm">
-                                    <i data-lucide="id-card" class="w-3 h-3"></i> ID Photo
+                                <button onclick="ClientDetailPage.scanIdentityDocument()" class="btn btn-primary btn-sm">
+                                    <i data-lucide="scan-text" class="w-3 h-3"></i> Scan ID
+                                </button>
+                                <button onclick="ClientDetailPage.scanDocument()" class="btn btn-ghost btn-sm">
+                                    <i data-lucide="scan-line" class="w-3 h-3"></i> Scanner document
                                 </button>
                                 <button onclick="ClientDetailPage.uploadDocument()" class="btn btn-ghost btn-sm">
-                                    <i data-lucide="upload" class="w-3 h-3"></i> Upload
+                                    <i data-lucide="upload" class="w-3 h-3"></i> Add document
                                 </button>
                             </div>
                         </div>
                         ${(client.documents || []).length === 0
                 ? `<p class="text-sm text-gray-400 dark:text-slate-500 py-2">No documents uploaded.</p>`
-                : `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                : `<div class="divide-y divide-gray-200 dark:divide-slate-700 border border-gray-200 dark:border-slate-700 rounded-xl overflow-hidden">
                                 ${client.documents.map(d => `
-                                    <div class="relative group cursor-pointer p-2 rounded-lg bg-gray-50 hover:bg-gray-100 dark:bg-slate-800/40 dark:hover:bg-slate-700/60 transition text-xs text-center border border-transparent hover:border-blue-200 dark:hover:border-blue-800/50">
-                                        <div class="absolute -top-2 -right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition z-10">
-                                            <button onclick="event.stopPropagation(); ClientDetailPage.renameDocument(${d.id}, '${(d.description || d.file_type).replace(/'/g, "\\'")}')" class="p-1.5 bg-blue-500 text-white rounded-full shadow-sm hover:bg-blue-600" title="Rename document">
-                                                <i data-lucide="pencil" class="w-3 h-3"></i>
+                                    <div data-document-row class="group flex items-center gap-3 p-3 bg-gray-50/70 hover:bg-blue-50/60 dark:bg-slate-800/40 dark:hover:bg-slate-700/60 transition">
+                                        <button onclick="App.api('open_file', decodeURIComponent('${encodeURIComponent(d.file_path)}'))" class="min-w-0 flex flex-1 items-center gap-3 text-left rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/50" title="Open document">
+                                            <span class="w-10 h-10 flex-shrink-0 rounded-lg bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+                                                <i data-lucide="${d.description === 'photo' || d.description === 'id' ? 'image' : 'file-text'}" class="w-5 h-5"></i>
+                                            </span>
+                                            <span class="min-w-0 flex-1">
+                                                <span data-document-name class="block font-medium text-sm text-gray-800 dark:text-gray-100 break-words [overflow-wrap:anywhere]">${safe(d.description || d.file_type)}</span>
+                                                <span class="block text-gray-500 dark:text-slate-400 mt-1 text-[11px] leading-tight">${safe(d.file_type || 'Document')} · ${UI.formatDateTime(d.created_at)}</span>
+                                            </span>
+                                        </button>
+                                        <div class="flex flex-shrink-0 items-center gap-1">
+                                            <button onclick="ClientDetailPage.renameDocument(${d.id}, decodeURIComponent('${encodeURIComponent(d.description || d.file_type)}'))" class="p-2 text-blue-600 dark:text-blue-400 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/30 focus:outline-none focus:ring-2 focus:ring-blue-500/50" title="Rename document">
+                                                <i data-lucide="pencil" class="w-4 h-4"></i>
                                             </button>
-                                            <button onclick="event.stopPropagation(); ClientDetailPage.deleteDocument(${d.id})" class="p-1.5 bg-red-500 text-white rounded-full shadow-sm hover:bg-red-600 focus:opacity-100" title="Delete document">
-                                                <i data-lucide="trash-2" class="w-3 h-3"></i>
+                                            <button onclick="ClientDetailPage.deleteDocument(${d.id})" class="p-2 text-red-600 dark:text-red-400 rounded-lg hover:bg-red-100 dark:hover:bg-red-900/30 focus:outline-none focus:ring-2 focus:ring-red-500/50" title="Delete document">
+                                                <i data-lucide="trash-2" class="w-4 h-4"></i>
                                             </button>
-                                        </div>
-                                        <div onclick="const path = '${d.file_path}'.replace(/\\\\/g, '\\\\'); App.api('open_file', path)">
-                                            <i data-lucide="${d.description === 'photo' || d.description === 'id' ? 'image' : 'file'}" class="w-5 h-5 mx-auto mb-1 text-blue-400 dark:text-blue-500"></i>
-                                            <p class="truncate font-medium text-gray-700 dark:text-gray-200">${d.description || d.file_type}</p>
-                                            <p class="text-gray-500 dark:text-slate-400 mt-0.5 text-[10px] leading-tight">${UI.formatDateTime(d.created_at)}</p>
                                         </div>
                                     </div>
                                 `).join('')}
                             </div>`
             }
                     </div>
+
+                    ${this.renderDocumentAnalysisReport(latestAnalysis)}
 
                     <!-- Digital Signature / Note -->
                     <div class="glass-card p-5">
@@ -414,13 +431,324 @@ const ClientDetailPage = {
         document.getElementById('doc-upload-input').click();
     },
 
+    async scanDocument() {
+        UI.toast('Opening the physical scanner… Select 300 dpi for documents.', 'info');
+        const result = await App.api('scan_client_document_native', this.clientId);
+        if (result?.cancelled) return;
+        if (!result?.success) {
+            UI.toast(result?.error || 'The scanner did not return a document.', 'warning');
+            return;
+        }
+        const issueCount = (result.analysis?.issues || []).length;
+        UI.toast(
+            issueCount
+                ? `${result.count} scanned document(s) saved; ${issueCount} consistency item(s) require review.`
+                : `${result.count} scanned document(s) named, saved and analyzed locally.`,
+            issueCount ? 'warning' : 'success'
+        );
+        await this.render(this.clientId);
+    },
+
+    async analyzeSavedDocument(documentName) {
+        UI.toast(`Document “${documentName}” saved. Running local consistency analysis…`, 'info');
+        const analysis = await App.api('analyze_all_client_documents', this.clientId);
+        if (analysis?.success === false) {
+            UI.toast(`Document saved, but consistency analysis could not finish: ${analysis.error}`, 'warning');
+            return;
+        }
+        const issueCount = (analysis?.issues || []).length;
+        UI.toast(
+            issueCount
+                ? `${issueCount} consistency item${issueCount === 1 ? '' : 's'} require review.`
+                : 'Document saved; no explicit mismatch was detected.',
+            issueCount ? 'warning' : 'success'
+        );
+    },
+
+    renderDocumentAnalysisReport(report) {
+        if (!report) {
+            return `
+                <div class="glass-card p-5 border border-dashed border-gray-200 dark:border-slate-700">
+                    <div class="flex items-start gap-3">
+                        <i data-lucide="file-search" class="w-5 h-5 text-blue-500 mt-0.5"></i>
+                        <div>
+                            <h4 class="font-bold text-gray-800 dark:text-white">Document consistency</h4>
+                            <p class="text-xs text-gray-500 dark:text-slate-400 mt-1">No local consistency report yet. Analyze selected PDFs and images to compare explicit facts with the client profile.</p>
+                        </div>
+                    </div>
+                </div>`;
+        }
+        const safe = UI.escapeHtml;
+        const summary = report.summary || {};
+        const reliability = summary.dossier_reliability || {};
+        const recommendations = summary.recommendations || [];
+        const guidance = summary.conditional_guidance || {};
+        const issues = report.issues || [];
+        const warnings = report.warnings || [];
+        const needsReview = summary.status === 'review_required';
+        const badgeClass = needsReview
+            ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300'
+            : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300';
+        const severityClass = {
+            high: 'border-red-200 bg-red-50/70 dark:border-red-900/50 dark:bg-red-950/20',
+            medium: 'border-amber-200 bg-amber-50/70 dark:border-amber-900/50 dark:bg-amber-950/20',
+            info: 'border-blue-200 bg-blue-50/70 dark:border-blue-900/50 dark:bg-blue-950/20'
+        };
+        return `
+            <div class="glass-card p-5">
+                <div class="flex items-start justify-between gap-3 flex-wrap mb-3">
+                    <div>
+                        <h4 class="font-bold text-gray-800 dark:text-white flex items-center gap-2">
+                            <i data-lucide="file-warning" class="w-5 h-5 text-blue-500"></i> Document consistency
+                        </h4>
+                        <p class="text-[11px] text-gray-500 dark:text-slate-400 mt-1">${safe(summary.documents_analyzed || 0)} document(s) · ${safe(summary.pages_analyzed || 0)} page(s) · ${safe(summary.facts_extracted || 0)} explicit fact(s)</p>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${badgeClass}">${needsReview ? 'Review required' : 'No mismatch detected'}</span>
+                </div>
+                <div class="rounded-xl border border-gray-200 p-3 mb-3 dark:border-slate-700">
+                    <div class="flex items-center justify-between gap-3">
+                        <div>
+                            <p class="text-xs font-semibold text-gray-800 dark:text-white">Documentary reliability</p>
+                            <p class="text-[11px] text-gray-500 dark:text-slate-400">${safe(reliability.label || 'Insufficient documentary evidence')}</p>
+                        </div>
+                        <span class="text-xl font-bold text-blue-600 dark:text-blue-400">${safe(reliability.score ?? 0)}<span class="text-xs text-gray-400">/100</span></span>
+                    </div>
+                    <div class="h-2 rounded-full bg-gray-200 dark:bg-slate-700 mt-2 overflow-hidden"><div class="h-full rounded-full bg-blue-500" style="width:${Math.max(0, Math.min(100, Number(reliability.score || 0)))}%"></div></div>
+                    <details class="mt-2">
+                        <summary class="cursor-pointer text-[11px] font-semibold text-blue-600 dark:text-blue-400">How this score is calculated</summary>
+                        <div class="mt-2 grid grid-cols-3 gap-2 text-center">
+                            <div class="rounded-lg bg-gray-50 p-2 dark:bg-slate-800"><p class="text-sm font-bold">+${safe(reliability.coverage_points || 0)}</p><p class="text-[10px] text-gray-500">Evidence</p></div>
+                            <div class="rounded-lg bg-gray-50 p-2 dark:bg-slate-800"><p class="text-sm font-bold">+${safe(reliability.corroboration_points || 0)}</p><p class="text-[10px] text-gray-500">Confirmed</p></div>
+                            <div class="rounded-lg bg-gray-50 p-2 dark:bg-slate-800"><p class="text-sm font-bold">−${safe(reliability.deduction_points || 0)}</p><p class="text-[10px] text-gray-500">To review</p></div>
+                        </div>
+                        <p class="text-[10px] text-gray-400 mt-2">This dynamic score measures documentary evidence and consistency only. It never approves or rejects credit automatically.</p>
+                    </details>
+                </div>
+                <div class="rounded-xl border ${guidance.status === 'verification_hold' ? 'border-red-200 bg-red-50/70 dark:border-red-900/50 dark:bg-red-950/20' : guidance.status === 'conditional_review' ? 'border-amber-200 bg-amber-50/70 dark:border-amber-900/50 dark:bg-amber-950/20' : 'border-gray-200 bg-gray-50/70 dark:border-slate-700 dark:bg-slate-800/40'} p-3 mb-3">
+                    <p class="text-xs font-bold text-gray-900 dark:text-white flex items-center gap-1.5"><i data-lucide="badge-check" class="w-3.5 h-3.5"></i> Suggested decision path</p>
+                    <p class="text-sm font-semibold mt-1">${safe(guidance.label || 'Manual review')}</p>
+                    <p class="text-[11px] text-gray-500 dark:text-slate-400 mt-1">${safe(guidance.reason || 'A lending officer must review this case.')}</p>
+                    ${(guidance.conditions || []).length ? `<div class="mt-2 space-y-1">${guidance.conditions.map(condition => `<p class="text-[11px] text-gray-600 dark:text-slate-300">• ${safe(condition)}</p>`).join('')}</div>` : ''}
+                    <p class="text-[10px] text-gray-400 mt-2">No approval or loan condition is applied automatically.</p>
+                </div>
+                ${recommendations.length ? `<div class="rounded-xl border border-blue-200 bg-blue-50/60 p-3 mb-3 dark:border-blue-900/50 dark:bg-blue-950/20">
+                    <p class="text-xs font-bold text-blue-900 dark:text-blue-200 flex items-center gap-1.5"><i data-lucide="clipboard-list" class="w-3.5 h-3.5"></i> What to ask the client next</p>
+                    <div class="mt-2 space-y-2">${recommendations.slice(0, 4).map(item => `
+                        <div class="rounded-lg border border-blue-100 bg-white/80 p-2.5 dark:border-slate-700 dark:bg-slate-800">
+                            <div class="flex items-start justify-between gap-2">
+                                <p class="text-xs font-semibold text-gray-800 dark:text-white">${safe(item.title)}</p>
+                                ${item.potential_points ? `<span class="text-[10px] font-bold text-emerald-600 whitespace-nowrap dark:text-emerald-300">up to +${safe(item.potential_points)}</span>` : ''}
+                            </div>
+                            <p class="text-[11px] text-gray-600 dark:text-slate-300 mt-1">${safe(item.reason)}</p>
+                            <p class="text-[10px] text-blue-700 dark:text-blue-300 mt-1">Examples: ${(item.examples || []).map(safe).join(' · ')}</p>
+                        </div>`).join('')}</div>
+                    <p class="text-[10px] text-gray-500 mt-2 dark:text-slate-300">The score changes only after the requested evidence is added and verified. Final lending approval remains a human decision.</p>
+                </div>` : ''}
+                ${issues.length ? `<div class="space-y-2">
+                    ${issues.slice(0, 3).map(issue => `
+                        <div class="rounded-xl border p-3 ${severityClass[issue.severity] || severityClass.info}">
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="text-[10px] font-bold uppercase tracking-wide">${safe(issue.severity)}</span>
+                                <p class="text-sm font-semibold text-gray-800 dark:text-white">${safe(issue.title)}</p>
+                            </div>
+                            <p class="text-xs text-gray-600 dark:text-slate-300">${safe(issue.message)}</p>
+                            ${(issue.sources || []).length ? `<div class="mt-2 space-y-1">
+                                ${issue.sources.map(source => `<p class="text-[11px] text-gray-500 dark:text-slate-400"><strong>${safe(source.document_name)}</strong> · page ${safe(source.page)} — “${safe(source.excerpt)}”</p>`).join('')}
+                            </div>` : ''}
+                        </div>`).join('')}
+                    ${issues.length > 3 ? `<details class="rounded-xl border border-gray-200 p-3 dark:border-slate-700">
+                        <summary class="cursor-pointer text-xs font-semibold text-blue-600 dark:text-blue-400">Show ${issues.length - 3} more item${issues.length - 3 === 1 ? '' : 's'}</summary>
+                        <div class="mt-3 space-y-2">${issues.slice(3).map(issue => `
+                            <div class="rounded-lg border p-3 ${severityClass[issue.severity] || severityClass.info}">
+                                <p class="text-sm font-semibold">${safe(issue.title)}</p>
+                                <p class="text-xs mt-1">${safe(issue.message)}</p>
+                                ${(issue.sources || []).map(source => `<p class="text-[11px] text-gray-500 mt-1"><strong>${safe(source.document_name)}</strong> · page ${safe(source.page)}</p>`).join('')}
+                            </div>`).join('')}</div>
+                    </details>` : ''}
+                </div>` : `<div class="rounded-xl bg-emerald-50 p-3 text-xs text-emerald-800 dark:bg-emerald-950/20 dark:text-emerald-300">No explicit mismatch was found in the readable content. This is not a document-authenticity guarantee.</div>`}
+                ${warnings.length ? `<div class="mt-3 rounded-xl bg-gray-50 p-3 dark:bg-slate-800/50"><p class="text-xs font-semibold mb-1">Analysis notes</p>${warnings.map(warning => `<p class="text-[11px] text-gray-500 dark:text-slate-400">• ${safe(warning)}</p>`).join('')}</div>` : ''}
+                <p class="text-[10px] text-gray-400 dark:text-slate-500 mt-3">Local analyzer ${safe(report.analyzer_version)} · ${UI.formatDateTime(report.created_at)}</p>
+            </div>`;
+    },
+
+    async scanIdentityDocument() {
+        const client = await App.api('get_client', this.clientId);
+        if (!client) {
+            UI.toast('Client not found.', 'error');
+            return;
+        }
+        this.identityProfileSnapshot = client;
+        ClientsPage.identityDraft = { front: null, back: null };
+        ClientsPage.identityScanning = false;
+        ClientsPage.identityOcrComplete = false;
+        ClientsPage.identityAutoDocumentName = false;
+        ClientsPage.identityProfilePortrait = '';
+        ClientsPage.identityLastResult = null;
+        ClientsPage.identityAutoFilledFields = new Set();
+        ClientsPage.identityClientNameFallback = [client.first_name, client.last_name].filter(Boolean).join(' ').trim();
+        const safe = UI.escapeHtml;
+        const field = (name, label, value = '', type = 'text') => `
+            <label class="text-xs font-medium text-gray-600 dark:text-slate-300">
+                ${label}
+                <input name="${name}" type="${type}" class="input mt-1" value="${safe(value)}">
+            </label>`;
+
+        UI.showModal('Scan identity document', `
+            <form id="create-client-form" onsubmit="ClientDetailPage.saveScannedIdentity(event)" class="space-y-4">
+                <div class="rounded-xl border border-blue-200 bg-blue-50/70 p-3 text-xs text-blue-800 dark:border-blue-800/50 dark:bg-blue-950/20 dark:text-blue-300">
+                    ID cards and passport biometric pages are supported by camera, scanner or image import. OCR stays on this device and only fills empty profile fields; after saving, consistency analysis runs automatically.
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    ${['front', 'back'].map(side => `
+                        <div class="rounded-xl border border-dashed border-blue-300 bg-white/80 p-3 dark:border-blue-700 dark:bg-slate-900/40">
+                            <div class="flex items-center gap-3">
+                                <div class="w-24 h-16 rounded-lg overflow-hidden bg-gray-100 dark:bg-slate-800 flex items-center justify-center flex-shrink-0">
+                                    <i id="identity-${side}-icon" data-lucide="${side === 'front' ? 'contact' : 'scan-line'}" class="w-6 h-6 text-gray-400"></i>
+                                    <img id="identity-${side}-preview" class="hidden w-full h-full object-contain" alt="Identity ${side} preview">
+                                </div>
+                                <div class="min-w-0 flex-1">
+                                    <p class="text-sm font-semibold capitalize">${side}</p>
+                                    <p id="identity-${side}-status" class="text-[11px] text-gray-500 truncate">Not scanned</p>
+                                    <div class="flex gap-1 mt-2 flex-wrap">
+                                        <button type="button" class="btn btn-ghost btn-sm" onclick="ClientsPage.captureIdentitySide('${side}')">
+                                            <i data-lucide="camera" class="w-3 h-3"></i> Camera
+                                        </button>
+                                        <button type="button" class="btn btn-ghost btn-sm" onclick="ClientsPage.scanIdentitySide('${side}')">
+                                            <i data-lucide="scan-line" class="w-3 h-3"></i> Scanner
+                                        </button>
+                                        <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('identity-${side}-input').click()">
+                                            <i data-lucide="upload" class="w-3 h-3"></i> Image
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                            <input id="identity-${side}-input" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="ClientsPage.handleIdentityFile(event, '${side}')">
+                        </div>`).join('')}
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-end">
+                    <label class="text-xs font-medium text-gray-600 dark:text-slate-300">
+                        Document name
+                        <input name="document_name" class="input mt-1" maxlength="120" placeholder="Type — ${safe(ClientsPage.identityClientNameFallback)}" oninput="ClientsPage.identityAutoDocumentName = false">
+                    </label>
+                    <button id="identity-ocr-button" type="button" class="btn btn-primary" onclick="ClientsPage.scanIdentityDraft()" disabled>
+                        <i data-lucide="scan-text" class="w-4 h-4"></i> Read document
+                    </button>
+                </div>
+                <p id="identity-ocr-status" class="text-xs text-gray-500 dark:text-slate-400" aria-live="polite">Scan or import at least one side. Both sides give better results.</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    ${field('first_name', 'First name', client.first_name)}
+                    ${field('last_name', 'Last name', client.last_name)}
+                    ${field('id_type', 'ID type', client.id_type)}
+                    ${field('id_number', 'ID number', client.id_number)}
+                    ${field('date_of_birth', 'Date of birth', client.date_of_birth, 'date')}
+                    ${field('id_expiry_date', 'ID expiry date', client.id_expiry_date, 'date')}
+                    ${field('nationality', 'Nationality', client.nationality)}
+                    <label class="text-xs font-medium text-gray-600 dark:text-slate-300">
+                        Gender
+                        <select name="gender" class="input select mt-1">
+                            <option value="">Not specified</option>
+                            <option value="female" ${client.gender === 'female' ? 'selected' : ''}>Female</option>
+                            <option value="male" ${client.gender === 'male' ? 'selected' : ''}>Male</option>
+                            <option value="non_binary" ${client.gender === 'non_binary' ? 'selected' : ''}>Non-binary</option>
+                            <option value="prefer_not_to_say" ${client.gender === 'prefer_not_to_say' ? 'selected' : ''}>Prefer not to say</option>
+                        </select>
+                    </label>
+                    <label class="text-xs font-medium text-gray-600 dark:text-slate-300 sm:col-span-2">
+                        Address
+                        <input name="address" class="input mt-1" value="${safe(client.address || '')}">
+                    </label>
+                </div>
+                <div class="flex gap-3 justify-end pt-2">
+                    <button type="button" onclick="UI.closeModal()" class="btn btn-ghost">Cancel</button>
+                    <button id="identity-profile-save" type="submit" class="btn btn-primary" disabled>
+                        <i data-lucide="save" class="w-4 h-4"></i> Save to client
+                    </button>
+                </div>
+            </form>
+        `, {
+            width: 'max-w-3xl',
+            onClose: () => {
+                ClientsPage.identityDraft = { front: null, back: null };
+                ClientsPage.identityProfilePortrait = '';
+                ClientsPage.identityClientNameFallback = '';
+                this.identityProfileSnapshot = null;
+            }
+        });
+        lucide.createIcons();
+    },
+
+    async saveScannedIdentity(event) {
+        event.preventDefault();
+        const form = event.target;
+        if (!ClientsPage.identityOcrComplete) {
+            const recognized = await ClientsPage.scanIdentityDraft();
+            if (!recognized) return;
+        }
+        const documents = ['front', 'back']
+            .filter(side => ClientsPage.identityDraft[side]?.data)
+            .map(side => ({
+                side,
+                data: ClientsPage.identityDraft[side].processedData || ClientsPage.identityDraft[side].data
+            }));
+        const documentName = form.document_name.value.trim();
+        if (!documents.length || !documentName) {
+            UI.toast('Scan an identity document and confirm its name.', 'warning');
+            return;
+        }
+        const saveButton = document.getElementById('identity-profile-save');
+        if (saveButton) saveButton.disabled = true;
+        const saved = await App.api(
+            'save_identity_documents', this.clientId, documents, documentName,
+            ClientsPage.identityProfilePortrait || ''
+        );
+        if (saved?.success === false) {
+            UI.toast(saved.error || 'Could not save the identity document.', 'error');
+            if (saveButton) saveButton.disabled = false;
+            return;
+        }
+        const updated = await App.api('update_client', this.clientId, {
+            first_name: form.first_name.value.trim(),
+            last_name: form.last_name.value.trim(),
+            id_type: form.id_type.value.trim(),
+            id_number: form.id_number.value.trim(),
+            date_of_birth: form.date_of_birth.value,
+            id_expiry_date: form.id_expiry_date.value,
+            nationality: form.nationality.value.trim(),
+            gender: form.gender.value,
+            address: form.address.value.trim()
+        });
+        const analysisStatus = document.getElementById('identity-ocr-status');
+        if (analysisStatus) analysisStatus.textContent = 'Document saved. Comparing it locally with the client file…';
+        const analysis = await App.api('analyze_all_client_documents', this.clientId);
+        UI.closeModal();
+        if (updated?.success === false) {
+            UI.toast(`Document saved, but profile fields could not be updated: ${updated.error}`, 'warning');
+        } else if (analysis?.success === false) {
+            UI.toast(`Document saved, but consistency analysis could not finish: ${analysis.error}`, 'warning');
+        } else {
+            const issueCount = (analysis?.issues || []).length;
+            UI.toast(
+                issueCount
+                    ? `${saved.count} identity image${saved.count === 1 ? '' : 's'} saved; ${issueCount} consistency item${issueCount === 1 ? '' : 's'} require review.`
+                    : `${saved.count} identity image${saved.count === 1 ? '' : 's'} saved and checked locally${saved.profile_photo_created ? '; the detected portrait was set as profile photo' : saved.profile_photo_updated ? '; the previous scanned portrait was refreshed' : ''}.`,
+                issueCount ? 'warning' : 'success'
+            );
+        }
+        await this.render(this.clientId);
+    },
+
     async handleDocUpload(e) {
         const file = e.target.files[0];
+        e.target.value = '';
         if (!file) return;
         const reader = new FileReader();
         reader.onload = async () => {
             await App.api('save_document', this.clientId, reader.result, file.name, 'other');
-            UI.toast(`Document "${file.name}" uploaded!`, 'success');
+            if (/\.(pdf|png|jpe?g|webp|tiff?)$/i.test(file.name)) {
+                await this.analyzeSavedDocument(file.name);
+            } else {
+                UI.toast(`Document “${file.name}” uploaded. This file type is not analyzed.`, 'success');
+            }
             this.render(this.clientId);
         };
         reader.readAsDataURL(file);
@@ -467,9 +795,14 @@ const ClientDetailPage = {
                         <input name="last_name" class="input" required id="edit-last-name">
                     </div>
                 </div>
-                <div class="grid grid-cols-2 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div><label class="text-sm font-medium mb-1 block">ID Type</label><input name="id_type" id="edit-id-type" class="input"></div>
                     <div><label class="text-sm font-medium mb-1 block">ID Number</label><input name="id_number" id="edit-id-number" class="input"></div>
                     <div><label class="text-sm font-medium mb-1 block">Date of Birth</label><input name="date_of_birth" id="edit-date-of-birth" type="date" class="input" max="${new Date().toISOString().split('T')[0]}"></div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div><label class="text-sm font-medium mb-1 block">Nationality</label><input name="nationality" id="edit-nationality" class="input"></div>
+                    <div><label class="text-sm font-medium mb-1 block">ID Expiry Date</label><input name="id_expiry_date" id="edit-id-expiry-date" type="date" class="input"></div>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div><label class="text-sm font-medium mb-1 block">Employer</label><input name="employer" id="edit-employer" class="input"></div>
@@ -539,8 +872,11 @@ const ClientDetailPage = {
         App.api('get_client', this.clientId).then(c => {
             document.getElementById('edit-first-name').value = c.first_name || '';
             document.getElementById('edit-last-name').value = c.last_name || '';
+            document.getElementById('edit-id-type').value = c.id_type || '';
             document.getElementById('edit-id-number').value = c.id_number || '';
             document.getElementById('edit-date-of-birth').value = c.date_of_birth || '';
+            document.getElementById('edit-nationality').value = c.nationality || '';
+            document.getElementById('edit-id-expiry-date').value = c.id_expiry_date || '';
             document.getElementById('edit-employer').value = c.employer || '';
             document.getElementById('edit-occupation').value = c.occupation || '';
             document.getElementById('edit-gender').value = c.gender || '';
@@ -578,8 +914,11 @@ const ClientDetailPage = {
             contact: form.contact.value.trim(),
             email: form.email ? form.email.value : '',
             monthly_income: parseFloat(form.monthly_income.value) || 0,
+            id_type: form.id_type.value,
             id_number: form.id_number.value,
             date_of_birth: form.date_of_birth.value,
+            id_expiry_date: form.id_expiry_date.value,
+            nationality: form.nationality.value,
             employer: form.employer.value,
             occupation: form.occupation.value,
             gender: form.gender.value,

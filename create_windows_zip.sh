@@ -34,6 +34,9 @@ zip -r "$ZIP_FILE" \
     "api.py" \
     "database.py" \
     "loan_engine.py" \
+    "ocr_identity.py" \
+    "document_analysis.py" \
+    "native_scanner.py" \
     "backup.py" \
     "logger.py" \
     "pdf_generator.py" \
@@ -42,8 +45,10 @@ zip -r "$ZIP_FILE" \
     "generate_icon.py" \
     "requirements.txt" \
     "INSTALL.bat" \
+    "demarrer_windows.bat" \
     "README_WINDOWS.txt" \
     "LICENSE" \
+    "models/" \
     "web/" \
     -x "web/.DS_Store" \
     -x "**/.DS_Store" \

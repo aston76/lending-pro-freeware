@@ -88,7 +88,11 @@ const HelpPage = {
                         <h5 class="font-semibold mb-2 text-gray-800 dark:text-white">Photo / ID Capture</h5>
                         <p>Two buttons allow you to capture photos:</p>
                         <ul class="mt-2 space-y-1 ml-4">
-                            <li>• <strong>Camera icon</strong> on the profile photo → Takes profile photo via webcam</li>
+                            <li>• <strong>Camera icon</strong> on the profile photo → Detects the face and creates a centered profile portrait</li>
+                            <li>• <strong>Scanner document</strong> in a client file → Opens the physical USB/network scanner, imports at 300 dpi, names the result with the client and runs local analysis</li>
+                            <li>• <strong>Scan ID</strong> → Uses the same document renderer, then reads front/back identity fields locally</li>
+                            <li>• <strong>Passport</strong> → Camera, Scanner and Image all accept the biometric photo/MRZ page on the Front side; visas and entry stamps can be added as supporting documents</li>
+                            <li>• The fixed frame stays red while the app asks you to move closer/farther, center, rotate or improve the light; it turns green before automatic capture</li>
                             <li>• <strong>"ID Photo"</strong> in Documents → Photographs the identity document</li>
                             <li>• <strong>"Upload"</strong> → Imports any file from the computer</li>
                         </ul>

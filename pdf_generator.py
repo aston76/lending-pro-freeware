@@ -168,7 +168,9 @@ def generate_contract_pdf(loan_id, output_path=None):
     client_data = [
         ["Client ID:", client['id'], "Name:", f"{client['first_name']} {client['last_name']}"],
         ["Address:", client['address'], "Contact:", client['contact']],
-        ["ID Number:", client.get('id_number') or "—", "Date of Birth:", client.get('date_of_birth') or "—"],
+        ["ID Type:", client.get('id_type') or "—", "ID Number:", client.get('id_number') or "—"],
+        ["Date of Birth:", client.get('date_of_birth') or "—", "Nationality:", client.get('nationality') or "—"],
+        ["ID Expiry:", client.get('id_expiry_date') or "—", "", ""],
         ["Employer:", client.get('employer') or "—", "Occupation:", client.get('occupation') or "—"],
     ]
     client_table = Table(client_data, colWidths=[70, 160, 70, 160])

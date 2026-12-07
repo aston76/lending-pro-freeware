@@ -5,6 +5,42 @@ Date de livraison : **13 août 2026**
 
 Ce document regroupe toutes les nouveautés fonctionnelles, visuelles et techniques ajoutées aux versions 1.4.0 à 1.5.1.
 
+## En développement — scan OCR recto/verso
+
+- Le bouton « Scanner document » de la fiche client utilise désormais un scanner physique USB ou réseau au lieu de la caméra, avec interface native macOS/Windows, recommandation 300 dpi, nommage client, stockage local et analyse automatique.
+- Le flux « Scan ID » accepte aussi le scanner physique pour la page biométrique des passeports; la MRZ alimente les champs d’identité, tandis que visas et tampons restent des pièces complémentaires analysables.
+- La caméra « Scan ID » reconnaît désormais explicitement les passeports avec un cadre fixe intermédiaire adapté aux cartes et pages biométriques, correction de perspective et lecture MRZ locale.
+
+- Scan ou import des faces recto et verso directement pendant la création d'un client.
+- Reconnaissance OCR entièrement locale, sans envoi du document vers un cloud ni télémétrie.
+- Préremplissage révisable du nom, du type et du numéro de document, de la date de naissance, de l'expiration, de la nationalité, du genre et de l'adresse.
+- Lecture contrôlée des zones MRZ des passeports, visas et cartes internationales.
+- Reconnaissance des libellés usuels de PhilID/PhilSys, permis philippin, UMID, SSS et PRC.
+- Remise automatique dans le bon sens après comparaison des rotations 0°, 90°, 180° et 270°.
+- Comparaison à 180° indépendante de la correction interne des lignes OCR, afin que l'image conservée ne reste jamais à l'envers après un faux succès de lecture.
+- Détection des bords du document, correction de perspective et recadrage du fond inutile.
+- Amélioration mesurée du contraste local, réduction du bruit et netteté légère sans reconstituer de faux détails.
+- Détection probable du recto et du verso et permutation automatique lorsqu'ils ont été scannés dans l'ordre inverse.
+- Cadre caméra rouge/vert, autofocus demandé, capture automatique stable et sélection de la meilleure image parmi plusieurs prises.
+- Fallback générique multilingue et spatial pour proposer les champs standards des documents inconnus, sans inventer les valeurs absentes.
+- Reconnaissance dédiée de la carte ACR I-Card philippine et des principales pièces d'identité, permis de séjour et permis de conduire suisses.
+- Extraction locale du portrait du recto en photo de profil 4:5 si le client ne possède pas déjà une photo.
+- Nom du document modifiable avant enregistrement.
+- Nom proposé automatiquement après OCR avec le type de pièce, le prénom et le nom reconnus, sans écraser une modification manuelle.
+- Même parcours disponible plus tard depuis la fiche client, avec mise à jour contrôlée des champs de profil encore vides.
+- Analyse locale des PDF et images longs depuis la fiche client, avec OCR page par page pour les documents scannés.
+- Rapport d'incohérences factuelles indiquant pour chaque alerte le document, la page et l'extrait concerné.
+- Comparaison contrôlée des noms, numéros d'identité, dates de naissance, adresses, employeurs, dates d'expiration et montants de revenu comparables.
+- Aucun jugement de mensonge ni décision automatique de crédit : toute alerte reste à vérifier humainement.
+- L'analyse se déclenche automatiquement après le scan d'une identité ou l'import d'un PDF/image compatible, puis le rapport de la fiche client est actualisé.
+- Score dynamique de fiabilité documentaire sur 100, recalculé à chaque ajout selon les preuves présentes, leurs confirmations croisées et les incohérences à vérifier.
+- Liste courte et priorisée des justificatifs à demander pour compléter le dossier ou résoudre une incohérence, avec recalcul seulement après vérification.
+- Orientation explicable vers examen standard, accord conditionnel envisageable, informations obligatoires, blocage d'identité ou exception humaine, sans modification automatique du prêt.
+- Conservation du recto et du verso dans la fiche client sous ce nom, avec les commandes existantes d'ouverture, renommage et suppression.
+- Inclusion des images, signatures et documents client dans les sauvegardes locales et Google Drive, avec restauration portable des chemins.
+- Aucune validation aveugle : l'utilisateur doit vérifier les champs reconnus avant de créer le client.
+- Chargement paresseux du moteur au premier besoin, réutilisation entre scans sans réinitialisation coûteuse, puis libération lors de la fermeture coordonnée de l'application.
+
 ## Audit et correctifs 1.5.1
 
 - Sauvegarde JSON étendue aux collecteurs, garants et garanties.
