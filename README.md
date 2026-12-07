@@ -20,6 +20,7 @@
   <a href="https://github.com/aston76/lending-pro-freeware/releases/download/v1.7.0/Lending-Pro-Freeware-macOS-arm64.dmg.sha256">Mac SHA-256</a> &nbsp;·&nbsp;
   <a href="https://github.com/aston76/lending-pro-freeware/releases/download/v1.6.0/Lending-Pro-Freeware-Windows-x64.zip">Windows x64 1.6.0</a> &nbsp;·&nbsp;
   <a href="https://github.com/aston76/lending-pro-freeware/releases/download/v1.6.0/Lending-Pro-Freeware-Windows-x64.zip.sha256">Windows SHA-256</a> &nbsp;·&nbsp;
+  <a href="https://github.com/aston76/lending-pro-freeware/issues/10">Help test Windows 1.7.0</a> &nbsp;·&nbsp;
   <a href="docs/SCREENSHOTS.md">Screenshots</a>
 </p>
 
@@ -164,7 +165,7 @@ The animated tour plays at the top of this page. Click any image for full resolu
 
 ## Download for Windows x64
 
-**1.6.0 is the latest Windows release.** No Windows build is published for 1.7.0.
+**1.6.0 is the latest Windows release.** No Windows build is published for 1.7.0. [Help test the Windows candidate](https://github.com/aston76/lending-pro-freeware/issues/10).
 
 Download the [1.6.0 ZIP](https://github.com/aston76/lending-pro-freeware/releases/download/v1.6.0/Lending-Pro-Freeware-Windows-x64.zip) and extract the entire archive. Open `Lending Pro Freeware.exe` in the extracted folder. Keep the accompanying files in place.
 
