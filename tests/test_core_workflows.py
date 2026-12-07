@@ -916,6 +916,8 @@ def test_physical_scanner_names_saves_and_analyzes_client_document(tmp_path, mon
     from PIL import Image
 
     api_obj, api_module, _, _ = fresh_api(tmp_path, monkeypatch)
+    # These fixtures emulate the macOS helper protocol on every CI runner.
+    monkeypatch.setattr(api_module, "sys", SimpleNamespace(platform="darwin", executable="python"))
     client_id = make_client(api_obj, "Ana", "Diaz")
     analysis_calls = []
 
@@ -953,6 +955,8 @@ def test_physical_scanner_returns_passport_page_to_identity_ocr(tmp_path, monkey
     from PIL import Image
 
     api_obj, api_module, _, _ = fresh_api(tmp_path, monkeypatch)
+    # These fixtures emulate the macOS helper protocol on every CI runner.
+    monkeypatch.setattr(api_module, "sys", SimpleNamespace(platform="darwin", executable="python"))
 
     def fake_scanner_run(command, **_kwargs):
         result_path, scan_directory = command[-2:]
