@@ -1,0 +1,43 @@
+name: Windows volunteer candidate
+on:
+  push:
+    branches: [codex/windows-1.7.0-volunteer-test]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: db1c3d39b7a6902023de16611f38376afb7bab50
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+          architecture: x64
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+      - run: python scripts/check_project.py
+      - run: cmd /d /c compiler_windows.bat
+      - name: Package and inspect volunteer ZIP
+        shell: pwsh
+        run: |
+          $bundle = "dist/Lending Pro Freeware"
+          if (!(Test-Path "$bundle/Lending Pro Freeware.exe")) { throw "Missing executable" }
+          if (!(Get-ChildItem $bundle -Recurse -File -Filter "face_detection_yunet_2026may.onnx")) { throw "Missing OCR model" }
+          if (Get-ChildItem $bundle -Recurse -File | Where-Object { $_.Name -match '^(phlending.*\.db|profiles\.json|credentials\.json|token\.json|app\.log|\.env)$' }) { throw "Unexpected runtime data" }
+          $zip = "Lending-Pro-Freeware-Windows-x64-1.7.0-test.zip"
+          Compress-Archive -Path "$bundle" -DestinationPath $zip
+          python -m zipfile -t $zip
+          if ($LASTEXITCODE -ne 0) { throw "Invalid ZIP" }
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLowerInvariant()
+          Set-Content -LiteralPath "$zip.sha256" -Value "$hash  $zip" -Encoding ascii
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Lending-Pro-Freeware-Windows-x64-1.7.0-test
+          path: |
+            Lending-Pro-Freeware-Windows-x64-1.7.0-test.zip
+            Lending-Pro-Freeware-Windows-x64-1.7.0-test.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
