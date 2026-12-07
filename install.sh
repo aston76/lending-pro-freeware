@@ -36,14 +36,19 @@ for command_name in curl hdiutil shasum ditto; do
     fi
 done
 
-mkdir -p "${mount_directory}" "${install_directory}"
+echo "Checking for a current macOS installer..."
+if ! curl --fail --location --silent --show-error \
+    "${release_url}/${checksum_name}" \
+    --output "${temporary_directory}/${checksum_name}"; then
+    echo "Could not find the current macOS installer checksum. Nothing was installed." >&2
+    echo "Release downloads and source instructions: https://github.com/${repository}#macos-from-source" >&2
+    exit 1
+fi
+
 echo "Downloading Lending Pro Freeware..."
 curl --fail --location --silent --show-error \
     "${release_url}/${asset_name}" \
     --output "${temporary_directory}/${asset_name}"
-curl --fail --location --silent --show-error \
-    "${release_url}/${checksum_name}" \
-    --output "${temporary_directory}/${checksum_name}"
 
 expected_checksum="$(awk 'NR == 1 { print $1 }' "${temporary_directory}/${checksum_name}")"
 actual_checksum="$(shasum -a 256 "${temporary_directory}/${asset_name}" | awk '{ print $1 }')"
@@ -52,7 +57,8 @@ if [[ -z "${expected_checksum}" || "${actual_checksum}" != "${expected_checksum}
     exit 1
 fi
 
-echo "Checksum verified. Installing..."
+echo "Checksum verified. Checking the application..."
+mkdir -p "${mount_directory}"
 hdiutil attach "${temporary_directory}/${asset_name}" \
     -readonly -nobrowse -mountpoint "${mount_directory}" -quiet
 mounted="true"
@@ -64,6 +70,12 @@ if [[ ! -d "${source_application}" ]]; then
     exit 1
 fi
 
+if ! spctl --assess --type execute "${source_application}"; then
+    echo "macOS did not accept this installer. Nothing was installed." >&2
+    exit 1
+fi
+
+mkdir -p "${install_directory}"
 if [[ -e "${target_application}" ]]; then
     backup_application="${install_directory}/Lending Pro Freeware.backup-$(date +%Y%m%d-%H%M%S).app"
     mv "${target_application}" "${backup_application}"
@@ -75,4 +87,3 @@ codesign --verify --deep --strict "${target_application}"
 
 echo "Installed successfully: ${target_application}"
 echo "Open it from Finder or run: open \"${target_application}\""
-echo "On first launch, macOS may require Control-click > Open because the app is not notarized."

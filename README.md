@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/aston76/lending-pro-freeware/releases"><img alt="Version" src="https://img.shields.io/badge/version-1.6.0-1769aa"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-34C759"></a>
-  <img alt="Platform" src="https://img.shields.io/badge/platform-macOS%20(Apple%20Silicon)-000000">
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20x64%20%7C%20macOS%20from%20source-000000">
   <img alt="Offline" src="https://img.shields.io/badge/offline--first-FF9F0A">
   <img alt="Currencies" src="https://img.shields.io/badge/currencies-22-0A84FF">
   <img alt="Donation languages" src="https://img.shields.io/badge/donation%20languages-17-BF5AF2">
@@ -15,9 +15,10 @@
 <p align="center"><em>A free, private, offline-first desktop app for lenders, moneylenders, cooperatives and microfinance agents — manage clients, loans, repayments, collections, penalties and documents, with no subscription, no cloud lock-in and no telemetry.</em></p>
 
 <p align="center">
-  <a href="https://github.com/aston76/lending-pro-freeware/releases/latest"><strong>Download for macOS</strong></a> &nbsp;·&nbsp;
-  <a href="docs/SCREENSHOTS.md">Screenshots</a> &nbsp;·&nbsp;
-  <a href="#install-on-macos">Install in one command</a>
+  <a href="https://github.com/aston76/lending-pro-freeware/releases/download/v1.6.0/Lending-Pro-Freeware-Windows-x64.zip"><strong>Download Windows x64</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/aston76/lending-pro-freeware/releases/download/v1.6.0/Lending-Pro-Freeware-Windows-x64.zip.sha256">SHA-256</a> &nbsp;·&nbsp;
+  <a href="#macos-from-source">macOS from source</a> &nbsp;·&nbsp;
+  <a href="docs/SCREENSHOTS.md">Screenshots</a>
 </p>
 
 <p align="center">
@@ -130,17 +131,15 @@ The animated tour plays at the top of this page. Click any image for full resolu
   </tr>
 </table>
 
-## Install on macOS
+## Download for Windows x64
 
-One command — downloads the latest DMG, validates its SHA-256 checksum, verifies the signature, and installs into `~/Applications`:
+[Download the 1.6.0 ZIP](https://github.com/aston76/lending-pro-freeware/releases/download/v1.6.0/Lending-Pro-Freeware-Windows-x64.zip) and extract the entire archive. Open `Lending Pro Freeware.exe` in the extracted folder. Keep the accompanying files in place.
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/aston76/lending-pro-freeware/main/install.sh | bash
-```
+To check the archive before opening it, use `Get-FileHash -Algorithm SHA256 .\Lending-Pro-Freeware-Windows-x64.zip` in PowerShell and compare the result with the [published SHA-256](https://github.com/aston76/lending-pro-freeware/releases/download/v1.6.0/Lending-Pro-Freeware-Windows-x64.zip.sha256).
 
-Or download the Apple Silicon DMG from [Releases](https://github.com/aston76/lending-pro-freeware/releases), open it, and drag **Lending Pro Freeware** into **Applications**. The app is ad-hoc signed but not Apple-notarized; on first launch Control-click the app, choose **Open**, then confirm.
+## macOS from source
 
-It starts with an empty personal database. Use **Try demo** in the toolbar to load temporary fictitious data; leaving demo mode or restarting returns to your own data.
+There is no macOS installer for 1.6.0. On Apple Silicon with macOS 15 or later, extract the [tagged 1.6.0 source archive](https://github.com/aston76/lending-pro-freeware/archive/refs/tags/v1.6.0.zip) and follow the [source instructions](#run-from-source) from inside that folder. Python 3.14 was used for the Apple Silicon build test. The old one-command installer does not install this release.
 
 ## Run from source
 
@@ -164,7 +163,7 @@ npm test        # pytest suite; automatically uses .venv/venv when present
 
 The same checks run on every push and pull request via GitHub Actions.
 
-The latest end-to-end verification record is available as a [GitHub-readable audit](docs/AUDIT_2026-08-13.md) and a [self-contained portable report](docs/AUDIT_2026-08-13.html).
+The 1.5.1 verification record is available as a [GitHub-readable audit](docs/AUDIT_2026-08-13.md) and a [self-contained portable report](docs/AUDIT_2026-08-13.html).
 
 ## Privacy and security
 
