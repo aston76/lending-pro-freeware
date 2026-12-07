@@ -146,8 +146,8 @@ def build_app():
     info.update({
         "CFBundleDisplayName": APP_NAME,
         "CFBundleName": APP_NAME,
-        "CFBundleShortVersionString": "1.6.0",
-        "CFBundleVersion": "9",
+        "CFBundleShortVersionString": "1.7.0",
+        "CFBundleVersion": "10",
         "LSMinimumSystemVersion": "15.0",
         "NSCameraUsageDescription": "Lending Pro Freeware uses the camera to capture client photos and identity-document images for local OCR.",
         "NSPhotoLibraryUsageDescription": "Lending Pro Freeware imports files selected by the user.",

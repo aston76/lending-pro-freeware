@@ -1,18 +1,18 @@
 # Nouveautés de Lending Pro Freeware
 
-Version actuelle : **1.5.1 — build 8**
-Date de livraison : **13 août 2026**
+Version actuelle : **1.7.0 — build 10**
+Date de livraison : **7 décembre 2026**
 
-Ce document regroupe toutes les nouveautés fonctionnelles, visuelles et techniques ajoutées aux versions 1.4.0 à 1.5.1.
+Ce document regroupe toutes les nouveautés fonctionnelles, visuelles et techniques ajoutées aux versions 1.4.0 à 1.7.0.
 
-## En développement — langues, devises et nouveau logo
+## 1.7.0 — langues, devises et nouveau logo
 
 - Interface entièrement traduite en français, espagnol, allemand, portugais (Brésil), filipino et chinois simplifié, en plus de l’anglais ; changement de langue immédiat dans Réglages, dates et montants au format de la langue choisie.
 - 54 devises au lieu de 22, avec le bon nombre de décimales (0 pour JPY, KRW, VND, IDR, CLP, HUF, TWD, XOF, XAF ; 3 pour KWD, BHD, OMR, JOD).
 - Nouveau logo : l’anneau de huit échéances autour du L, sur l’icône macOS/Windows, la bannière GitHub et le logo de l’interface. Planches de la future refonte dans `docs/redesign/` (Penpot).
 - Corrections : envoi de SMS avec un numéro invalide, montant remis au client lors d’un refinancement, total décaissé du tableau de bord, arrondi des paiements au centime, dates locales (le calendrier pouvait sauter le 31), noms de clients avec apostrophe.
 
-## En développement — scan OCR recto/verso
+## 1.6.0 — scan OCR recto/verso
 
 - Le bouton « Scanner document » de la fiche client utilise désormais un scanner physique USB ou réseau au lieu de la caméra, avec interface native macOS/Windows, recommandation 300 dpi, nommage client, stockage local et analyse automatique.
 - Le flux « Scan ID » accepte aussi le scanner physique pour la page biométrique des passeports; la MRZ alimente les champs d’identité, tandis que visas et tampons restent des pièces complémentaires analysables.

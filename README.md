@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/aston76/lending-pro-freeware/releases"><img alt="Version" src="https://img.shields.io/badge/version-1.6.0-1769aa"></a>
+  <a href="https://github.com/aston76/lending-pro-freeware/releases"><img alt="Version" src="https://img.shields.io/badge/version-1.7.0-1769aa"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-34C759"></a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20x64%20%7C%20macOS%20from%20source-000000">
   <img alt="Offline" src="https://img.shields.io/badge/offline--first-FF9F0A">
@@ -16,8 +16,8 @@
 <p align="center"><em>A free, private, offline-first desktop app for lenders, moneylenders, cooperatives and microfinance agents — manage clients, loans, repayments, collections, penalties and documents, with no subscription, no cloud lock-in and no telemetry.</em></p>
 
 <p align="center">
-  <a href="https://github.com/aston76/lending-pro-freeware/releases/download/v1.6.0/Lending-Pro-Freeware-Windows-x64.zip"><strong>Download Windows x64</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/aston76/lending-pro-freeware/releases/download/v1.6.0/Lending-Pro-Freeware-Windows-x64.zip.sha256">SHA-256</a> &nbsp;·&nbsp;
+  <a href="https://github.com/aston76/lending-pro-freeware/releases/download/v1.7.0/Lending-Pro-Freeware-Windows-x64.zip"><strong>Download Windows x64</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/aston76/lending-pro-freeware/releases/download/v1.7.0/Lending-Pro-Freeware-Windows-x64.zip.sha256">SHA-256</a> &nbsp;·&nbsp;
   <a href="#macos-from-source">macOS from source</a> &nbsp;·&nbsp;
   <a href="docs/SCREENSHOTS.md">Screenshots</a>
 </p>
@@ -44,7 +44,7 @@ Le détail complet de toutes les nouveautés est disponible dans [NOUVEAUTES.md]
 
 | Version | Highlights |
 | --- | --- |
-| **Next (on `main`)** | Full interface translation in English, French, Spanish, German, Portuguese, Filipino and Chinese; 54 currencies with correct 0/2/3-decimal handling; new Lending Pro logo and icons; local-date and refinance/rounding fixes. Not yet in the downloadable 1.6.0 package. |
+| **1.7.0** | Full interface translation in English, French, Spanish, German, Portuguese, Filipino and Chinese; 54 currencies with correct 0/2/3-decimal handling; new Lending Pro logo and icons; local-date and refinance/rounding fixes. |
 | **1.6.0** | Local front/back identity OCR with MRZ reading, physical-scanner support, document vault and local document-consistency analysis. |
 | **1.5.1** | Complete public-release audit: full JSON backup coverage, reproducible demo resets, privacy-hardened sample data, patched frontend dependency and corrected mobile/hidden-control behavior. |
 | **1.5.0** | New international Lending Pro identity, matching macOS/Windows/web icons, and an optional per-profile login screen with PBKDF2 password protection, session locking and failed-attempt cooldown. |
@@ -157,13 +157,13 @@ The animated tour plays at the top of this page. Click any image for full resolu
 
 ## Download for Windows x64
 
-[Download the 1.6.0 ZIP](https://github.com/aston76/lending-pro-freeware/releases/download/v1.6.0/Lending-Pro-Freeware-Windows-x64.zip) and extract the entire archive. Open `Lending Pro Freeware.exe` in the extracted folder. Keep the accompanying files in place.
+[Download the 1.7.0 ZIP](https://github.com/aston76/lending-pro-freeware/releases/download/v1.7.0/Lending-Pro-Freeware-Windows-x64.zip) and extract the entire archive. Open `Lending Pro Freeware.exe` in the extracted folder. Keep the accompanying files in place.
 
-To check the archive before opening it, use `Get-FileHash -Algorithm SHA256 .\Lending-Pro-Freeware-Windows-x64.zip` in PowerShell and compare the result with the [published SHA-256](https://github.com/aston76/lending-pro-freeware/releases/download/v1.6.0/Lending-Pro-Freeware-Windows-x64.zip.sha256).
+To check the archive before opening it, use `Get-FileHash -Algorithm SHA256 .\Lending-Pro-Freeware-Windows-x64.zip` in PowerShell and compare the result with the [published SHA-256](https://github.com/aston76/lending-pro-freeware/releases/download/v1.7.0/Lending-Pro-Freeware-Windows-x64.zip.sha256).
 
 ## macOS from source
 
-There is no macOS installer for 1.6.0. On Apple Silicon with macOS 15 or later, extract the [tagged 1.6.0 source archive](https://github.com/aston76/lending-pro-freeware/archive/refs/tags/v1.6.0.zip) and follow the [source instructions](#run-from-source) from inside that folder. Python 3.14 was used for the Apple Silicon build test. The old one-command installer does not install this release.
+There is no macOS installer for 1.7.0. On Apple Silicon with macOS 15 or later, extract the [tagged 1.7.0 source archive](https://github.com/aston76/lending-pro-freeware/archive/refs/tags/v1.7.0.zip) and follow the [source instructions](#run-from-source) from inside that folder. Python 3.14 was used for the Apple Silicon build test. The old one-command installer does not install this release.
 
 ## Run from source
 

@@ -3904,7 +3904,7 @@ class Api:
     def get_app_info(self):
         """Get application info."""
         return {
-            "version": "1.6.0",
+            "version": "1.7.0",
             "name": APP_NAME,
             "demo_only": self._is_restricted_demo(),
             "demo_edition": self._demo_only,

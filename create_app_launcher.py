@@ -141,9 +141,9 @@ exec "$PYTHON" -B "$APP_CODE/main.py" >> "$LOG_DIR/PH-Lending.log" 2>&1
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.6.0</string>
+    <string>1.7.0</string>
     <key>CFBundleVersion</key>
-    <string>8</string>
+    <string>10</string>
     <key>LSMinimumSystemVersion</key>
     <string>10.14</string>
     <key>NSHighResolutionCapable</key>

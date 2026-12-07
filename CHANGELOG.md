@@ -2,7 +2,7 @@
 
 Pour une présentation complète en français de toutes les nouveautés, consulter [`NOUVEAUTES.md`](NOUVEAUTES.md).
 
-## Unreleased
+## 1.7.0 - 2026-12-07
 
 - Translated the entire interface into French, Spanish, German, Portuguese (Brazil), Filipino and Chinese (Simplified), alongside English; the language switches live from Settings and dates and amounts follow the selected locale.
 - Extended the currency list from 22 to 54, with 0-decimal (JPY, KRW, VND, IDR, CLP, HUF, TWD, XOF, XAF) and 3-decimal (KWD, BHD, OMR, JOD) formatting kept in sync between Python and JavaScript.
