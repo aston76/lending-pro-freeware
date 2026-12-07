@@ -1,6 +1,5 @@
 param(
-    [Parameter(Mandatory = $true)][string]$Archive,
-    [Parameter(Mandatory = $true)][string]$BuildDirectory
+    [Parameter(Mandatory = $true)][string]$Archive
 )
 
 $ErrorActionPreference = 'Stop'
@@ -17,7 +16,6 @@ if ((Get-FileHash $downloadZip).Hash -ne (Get-FileHash $localZip).Hash) {
     throw 'Downloaded and local ZIP bytes differ.'
 }
 
-$expected = @(Get-ChildItem -LiteralPath $BuildDirectory -Recurse -File)
 $dllRelative = '_internal\pythonnet\runtime\Python.Runtime.dll'
 
 function Test-Launch([string]$Path, [string]$Name) {
@@ -34,9 +32,10 @@ function Test-Launch([string]$Path, [string]$Name) {
     if ($Name -eq 'download' -and !$mark) { throw 'Windows did not propagate Mark of the Web; download-path launch was not validated.' }
 
     $env:PH_LENDING_DATA_DIR = Join-Path $work "$Name-profile"
+    Write-Host "Launching $Name EXE"
     $process = Start-Process -FilePath $exe -WorkingDirectory $bundle -PassThru
     try {
-        $deadline = (Get-Date).AddSeconds(45)
+        $deadline = (Get-Date).AddSeconds(30)
         do {
             $process.Refresh()
             if ($process.HasExited) { throw "$Name app exited before its main window (code $($process.ExitCode))." }
@@ -50,30 +49,26 @@ function Test-Launch([string]$Path, [string]$Name) {
         } while ((Get-Date) -lt $deadline)
         throw "$Name app did not open its native window. Observed title: $($process.MainWindowTitle)"
     } finally {
-        if (!$process.HasExited) {
-            [void]$process.CloseMainWindow()
-            if (!$process.WaitForExit(5000)) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
-        }
+        if (!$process.HasExited) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
     }
 }
 
 $local = Join-Path $work 'local'
-Expand-Archive -LiteralPath $localZip -DestinationPath $local
+Write-Host 'Extracting the unmarked ZIP'
+python -m zipfile -e $localZip $local
+if ($LASTEXITCODE -ne 0) { throw 'Local ZIP extraction failed.' }
 Test-Launch $local 'local'
 
 $download = Join-Path $work 'download'
-New-Item -ItemType Directory -Path $download | Out-Null
-$explorer = New-Object -ComObject Shell.Application
-$folder = $explorer.NameSpace($downloadZip)
-$dest = $explorer.NameSpace($download)
-if (!$folder -or !$dest) { throw 'Windows Explorer could not open the ZIP for extraction.' }
-$dest.CopyHere($folder.Items(), 1044)
-$deadline = (Get-Date).AddSeconds(90)
-do {
-    $root = Join-Path $download 'Lending Pro Freeware'
-    $actual = @(Get-ChildItem -LiteralPath $root -Recurse -File -ErrorAction SilentlyContinue)
-    if ($actual.Count -eq $expected.Count -and (($actual | Measure-Object -Property Length -Sum).Sum -eq ($expected | Measure-Object -Property Length -Sum).Sum)) { break }
-    if ((Get-Date) -ge $deadline) { throw 'Windows Explorer extraction did not complete.' }
-    Start-Sleep -Milliseconds 750
-} while ($true)
+Write-Host 'Extracting and modelling Windows Internet Zone propagation'
+python -m zipfile -e $downloadZip $download
+if ($LASTEXITCODE -ne 0) { throw 'Download ZIP extraction failed.' }
+# Preserve the Internet Zone on native code as Explorer does. The runner does
+# not provide a dependable interactive Explorer extraction path.
+$internetZone = Get-Content -LiteralPath $downloadZip -Stream Zone.Identifier -Raw
+Get-ChildItem -LiteralPath $download -Recurse -File |
+    Where-Object { $_.Extension -in '.dll', '.exe', '.pyd' } |
+    ForEach-Object {
+        Set-Content -LiteralPath $_.FullName -Stream Zone.Identifier -Value $internetZone -Encoding ascii
+    }
 Test-Launch $download 'download'

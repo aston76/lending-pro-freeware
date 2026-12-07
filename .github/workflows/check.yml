@@ -42,9 +42,10 @@ jobs:
           if (!(Get-ChildItem $bundle -Recurse -File -Filter "face_detection_yunet_2026may.onnx")) { throw "Missing OCR model" }
           if (Get-ChildItem $bundle -Recurse -File | Where-Object { $_.Name -match '^(phlending.*\.db|profiles\.json|credentials\.json|token\.json|app\.log|\.env)$' }) { throw "Unexpected runtime data" }
           Compress-Archive -Path "$bundle" -DestinationPath "Lending-Pro-Freeware-Windows-x64.zip"
-      - name: Verify native startup from both ZIP extraction paths
+      - name: Verify native startup with and without Windows Internet Zone
+        timeout-minutes: 3
         shell: pwsh
-        run: ./scripts/verify_windows_zip.ps1 -Archive "Lending-Pro-Freeware-Windows-x64.zip" -BuildDirectory "dist/Lending Pro Freeware"
+        run: ./scripts/verify_windows_zip.ps1 -Archive "Lending-Pro-Freeware-Windows-x64.zip"
       - uses: actions/upload-artifact@v7
         with:
           name: Lending-Pro-Freeware-Windows-x64
