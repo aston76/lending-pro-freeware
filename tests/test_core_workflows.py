@@ -35,7 +35,9 @@ def app_support_dir(home):
 
 def fresh_modules(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.delenv("APPDATA", raising=False)
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    monkeypatch.delenv("PH_LENDING_DATA_DIR", raising=False)
     for name in PROJECT_MODULES:
         sys.modules.pop(name, None)
     api = importlib.import_module("api")
@@ -1889,7 +1891,7 @@ def test_demo_distribution_starts_empty_and_demo_is_temporary(tmp_path, monkeypa
         "demo_active": False,
     }
     assert api_obj.get_demo_status() is False
-    assert database.get_db_path().endswith("PH-Lending Demo/phlending.db")
+    assert Path(database.get_db_path()).as_posix().endswith("PH-Lending Demo/phlending.db")
     assert api_obj.get_all_clients_simple() == []
 
     switched = api_obj.toggle_demo_mode(True)
@@ -1899,7 +1901,7 @@ def test_demo_distribution_starts_empty_and_demo_is_temporary(tmp_path, monkeypa
         "demo_only": True,
         "demo_edition": True,
     }
-    assert database.get_db_path().endswith("PH-Lending Demo/phlending_demo.db")
+    assert Path(database.get_db_path()).as_posix().endswith("PH-Lending Demo/phlending_demo.db")
     assert len(api_obj.get_all_clients_simple()) > 0
     assert api_obj.get_profiles() == []
     assert api_obj.restore_backup("anything")["success"] is False
@@ -1937,7 +1939,7 @@ def test_demo_distribution_starts_empty_and_demo_is_temporary(tmp_path, monkeypa
     restarted, _, restarted_database, _ = fresh_api(tmp_path, monkeypatch)
     assert restarted.get_demo_status() is False
     assert restarted.get_app_mode()["demo_only"] is False
-    assert restarted_database.get_db_path().endswith("PH-Lending Demo/phlending.db")
+    assert Path(restarted_database.get_db_path()).as_posix().endswith("PH-Lending Demo/phlending.db")
     assert restarted.get_all_clients_simple() == []
 
 
