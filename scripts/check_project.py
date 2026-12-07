@@ -23,6 +23,7 @@ PYTHON_FILES = [
     "logger.py",
     "main.py",
     "ocr_identity.py",
+    "native_scanner.py",
     "pdf_generator.py",
     "demo_entry.py",
     "build_macos_demo.py",
