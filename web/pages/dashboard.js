@@ -57,7 +57,7 @@ const DashboardPage = {
                 <button onclick="DonationSupport.show()" class="btn btn-sm flex items-center gap-1.5"
                         style="background:#B86700; color:white; border:1px solid #B86700;">
                     <i data-lucide="coffee" class="w-3.5 h-3.5"></i>
-                    <span>Don</span>
+                    <span>Donate</span>
                 </button>
             </div>
 
@@ -121,7 +121,7 @@ const DashboardPage = {
                             </div>
                             <div>
                                 <h3 class="font-bold text-gray-800 dark:text-white">Today's Collections</h3>
-                                <p class="text-xs text-gray-400 dark:text-slate-500">${new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</p>
+                                <p class="text-xs text-gray-400 dark:text-slate-500">${new Date().toLocaleDateString(I18n.locale(), { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</p>
                             </div>
                         </div>
                         <span class="badge badge-pending">${collections.length} due</span>

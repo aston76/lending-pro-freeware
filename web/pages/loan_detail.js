@@ -104,7 +104,7 @@ const LoanDetailPage = {
                             ${(() => {
                 return loan.schedule.map(s => {
                     const isPast = new Date(s.due_date) < new Date();
-                    const isToday = s.due_date === new Date().toISOString().split('T')[0];
+                    const isToday = s.due_date === UI.todayISO();
                     const isActuallyPaid = Number(s.allocated || 0) >= Number(s.total_due) - 0.005;
                     const isOverdue = isPast && !isToday && !isActuallyPaid && loan.status === 'active';
                     const bgClass = isToday ? 'bg-amber-50/50 dark:bg-amber-900/20' : isOverdue ? 'bg-red-50/30 dark:bg-red-900/10' : '';
@@ -357,7 +357,7 @@ const LoanDetailPage = {
     },
 
     showPaymentForm() {
-        const today = new Date().toISOString().split('T')[0];
+        const today = UI.todayISO();
         const outstanding = Math.max(0, this.loan?.remaining || 0);
         const suggested = Math.min(this.loan?.installment_amount || this.loan?.monthly_payment || outstanding, outstanding);
         UI.showModal('Record Payment', `

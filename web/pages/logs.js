@@ -153,7 +153,7 @@ window.LogsPage = {
                 document.getElementById('stat-errors').textContent = '0';
                 document.getElementById('stat-warnings').textContent = '0';
                 document.getElementById('stat-lines').textContent = '0';
-                document.getElementById('stat-path').textContent = '(aucun log encore)';
+                document.getElementById('stat-path').textContent = '(no logs yet)';
             }
         } catch (e) {
             console.error('Could not load log stats', e);
@@ -213,7 +213,7 @@ window.LogsPage = {
         const levelLabel = {
             'ERROR': 'ERREUR',
             'CRITICAL': 'CRITIQUE',
-            'WARNING': 'AVERT.',
+            'WARNING': 'WARN',
             'INFO': 'INFO',
             'DEBUG': 'DEBUG'
         }[level] || level;

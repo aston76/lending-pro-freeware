@@ -143,7 +143,7 @@ const LoansPage = {
 
         results.innerHTML = filtered.map(c => `
             <div class="px-4 py-2.5 cursor-pointer hover:bg-blue-50 dark:hover:bg-slate-700 transition border-b border-gray-100 dark:border-slate-700/50 last:border-0"
-                 onclick="LoansPage.selectClient('${c.id}', '${c.first_name} ${c.last_name}')">
+                 onclick="LoansPage.selectClient(${UI.jsArg(c.id)}, ${UI.jsArg(`${c.first_name} ${c.last_name}`)})">
                 <p class="font-semibold text-sm text-gray-800 dark:text-white">${c.first_name} ${c.last_name}</p>
                 <p class="text-xs text-gray-400 dark:text-slate-500 font-mono">${c.id}</p>
             </div>
@@ -205,7 +205,7 @@ const LoansPage = {
                         <p class="font-semibold text-sm text-gray-800 dark:text-white truncate">${presetClient.first_name} ${presetClient.last_name}</p>
                         <p class="text-xs text-blue-500 dark:text-blue-400 font-mono">${presetClient.id}</p>
                     </div>
-                    <span class="text-xs px-2 py-1 bg-blue-100 dark:bg-blue-800/40 text-blue-600 dark:text-blue-300 rounded-lg font-medium flex-shrink-0">Client actuel</span>
+                    <span class="text-xs px-2 py-1 bg-blue-100 dark:bg-blue-800/40 text-blue-600 dark:text-blue-300 rounded-lg font-medium flex-shrink-0">Current client</span>
                     <input type="hidden" name="client_id" value="${presetClient.id}">
                </div>`
             : `<div class="relative">
@@ -295,7 +295,7 @@ const LoansPage = {
                 </label>
                 <div>
                     <label class="text-sm font-medium text-gray-600 dark:text-slate-400 mb-1 block">Start Date *</label>
-                    <input name="start_date" type="date" class="input" required value="${new Date().toISOString().split('T')[0]}" onchange="LoansPage.previewLoan()">
+                    <input name="start_date" type="date" class="input" required value="${UI.todayISO()}" onchange="LoansPage.previewLoan()">
                 </div>
 
                 <!-- Loan Preview -->
@@ -371,7 +371,7 @@ const LoansPage = {
         const processingFee = parseFloat(form.processing_fee?.value) || 0;
         const insuranceFee = parseFloat(form.insurance_fee?.value) || 0;
         const upfront = Boolean(form.interest_deducted_upfront?.checked);
-        const startDate = form.start_date?.value || new Date().toISOString().split('T')[0];
+        const startDate = form.start_date?.value || UI.todayISO();
 
         if (!Number.isFinite(principal) || principal <= 0 || !Number.isFinite(rate) || rate < 0 || !term) {
             document.getElementById('loan-preview')?.classList.add('hidden');

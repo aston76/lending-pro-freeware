@@ -7,7 +7,8 @@
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-34C759"></a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20x64%20%7C%20macOS%20from%20source-000000">
   <img alt="Offline" src="https://img.shields.io/badge/offline--first-FF9F0A">
-  <img alt="Currencies" src="https://img.shields.io/badge/currencies-22-0A84FF">
+  <img alt="Interface languages" src="https://img.shields.io/badge/interface%20languages-7-0E6B5A">
+  <img alt="Currencies" src="https://img.shields.io/badge/currencies-54-0A84FF">
   <img alt="Donation languages" src="https://img.shields.io/badge/donation%20languages-17-BF5AF2">
   <img alt="Tests" src="https://img.shields.io/badge/tests-passing-34C759">
 </p>
@@ -43,6 +44,8 @@ Le détail complet de toutes les nouveautés est disponible dans [NOUVEAUTES.md]
 
 | Version | Highlights |
 | --- | --- |
+| **Next (on `main`)** | Full interface translation in English, French, Spanish, German, Portuguese, Filipino and Chinese; 54 currencies with correct 0/2/3-decimal handling; new Lending Pro logo and icons; local-date and refinance/rounding fixes. Not yet in the downloadable 1.6.0 package. |
+| **1.6.0** | Local front/back identity OCR with MRZ reading, physical-scanner support, document vault and local document-consistency analysis. |
 | **1.5.1** | Complete public-release audit: full JSON backup coverage, reproducible demo resets, privacy-hardened sample data, patched frontend dependency and corrected mobile/hidden-control behavior. |
 | **1.5.0** | New international Lending Pro identity, matching macOS/Windows/web icons, and an optional per-profile login screen with PBKDF2 password protection, session locking and failed-attempt cooldown. |
 | **1.4.0** | Guarantors and signatures, structured collateral registry, extended KYC, daily/weekly/biweekly/monthly schedules, disclosed fees and net disbursement, effective APR, automatic late penalties, collectors, PAR/aging and post-default recovery reporting. |
@@ -58,7 +61,7 @@ The GitHub project now also includes the official product banner, an animated ap
 - **Free forever, no catches.** No trial, no paywall, no locked features. A voluntary donation is the only ask.
 - **Built for the field.** Webcam capture, signatures, ID documents, SMS reminders and a collection calendar designed for daily rounds.
 - **Cent-exact money.** Every schedule is computed with Decimal math, reconciled to its totals, and never drifts on rounding.
-- **Truly international.** 22 currencies (USD, EUR, PHP, GBP, CHF, INR and more), worldwide addresses, international phone numbers, and donation prompts localized in 17 languages.
+- **Truly international.** The whole interface in 7 languages, 54 currencies (USD, EUR, PHP, GBP, CHF, INR, JPY, KWD and more), worldwide addresses, international phone numbers, and donation prompts localized in 17 languages.
 - **Apple-grade UI.** A calm, dense, professional workspace in light or dark theme — no marketing fluff, built to work in.
 
 ## Feature tour
@@ -110,7 +113,28 @@ Reports are retained in the client history and included in database/JSON backups
 
 ### Built for any country
 
-Choose from **22 currencies** — USD, EUR, PHP, GBP, CAD, AUD, CHF, JPY, SGD, HKD, AED, SAR, INR, THB, MYR, IDR, VND, KRW, ZAR, MXN, BRL, NZD — with correct zero-decimal handling for JPY, KRW, VND and IDR. The selected currency flows consistently through the UI, SMS, PDF contracts, receipts and Excel exports. Donation prompts are available in **17 languages**, while worldwide address search and international phone numbers make the application usable across countries.
+The full interface is available in **English, French, Spanish, German, Portuguese (Brazil), Filipino and Chinese (Simplified)** — menus, forms, dialogs and messages switch instantly from Settings → Interface Language, and dates and amounts follow the chosen locale.
+
+Choose from **54 currencies** — USD, EUR, GBP, CHF, CAD, AUD, NZD, JPY, CNY, HKD, TWD, KRW, SGD, MYR, THB, IDR, VND, PHP, INR, PKR, BDT, LKR, NPR, AED, SAR, QAR, KWD, BHD, OMR, JOD, ILS, TRY, EGP, MAD, NGN, GHS, KES, ZAR, XOF, XAF, MXN, BRL, ARS, CLP, COP, PEN, SEK, NOK, DKK, PLN, CZK, HUF, RON and UAH — with correct decimals (0 for JPY, KRW, VND, IDR, CLP, HUF, TWD, XOF, XAF; 3 for KWD, BHD, OMR, JOD). The selected currency flows consistently through the UI, SMS, PDF contracts, receipts and Excel exports. Donation prompts are available in **17 languages**, while worldwide address search and international phone numbers make the application usable across countries.
+
+## Design direction
+
+The new Lending Pro identity — a ring of eight repayment segments around the L — now ships as the app, macOS and Windows icon. The next interface redesign is drawn in Penpot; these boards are the reference for upcoming releases, not the current UI.
+
+<p align="center">
+  <a href="docs/redesign/01-tournee-du-jour.png"><img src="docs/redesign/01-tournee-du-jour.png" width="860" alt="Redesign board: daily collection run"></a>
+</p>
+
+<table>
+  <tr>
+    <td width="50%" align="center"><a href="docs/redesign/00-logo-et-identite.png"><img src="docs/redesign/00-logo-et-identite.png" alt="Logo and identity"></a><br><sub>Logo and identity</sub></td>
+    <td width="50%" align="center"><a href="docs/redesign/03-fiche-client.png"><img src="docs/redesign/03-fiche-client.png" alt="Client profile redesign"></a><br><sub>Client profile</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><a href="docs/redesign/04-prets.png"><img src="docs/redesign/04-prets.png" alt="Loans redesign"></a><br><sub>Loans</sub></td>
+    <td width="50%" align="center"><a href="docs/redesign/07-connexion.png"><img src="docs/redesign/07-connexion.png" alt="Login redesign"></a><br><sub>Login</sub></td>
+  </tr>
+</table>
 
 ## Screenshots
 

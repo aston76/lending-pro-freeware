@@ -2,6 +2,17 @@
 
 Pour une présentation complète en français de toutes les nouveautés, consulter [`NOUVEAUTES.md`](NOUVEAUTES.md).
 
+## Unreleased
+
+- Translated the entire interface into French, Spanish, German, Portuguese (Brazil), Filipino and Chinese (Simplified), alongside English; the language switches live from Settings and dates and amounts follow the selected locale.
+- Extended the currency list from 22 to 54, with 0-decimal (JPY, KRW, VND, IDR, CLP, HUF, TWD, XOF, XAF) and 3-decimal (KWD, BHD, OMR, JOD) formatting kept in sync between Python and JavaScript.
+- New Lending Pro logo (eight-segment repayment ring around the L) for the app, macOS and Windows icons, the GitHub banner and the in-app brand mark; Penpot redesign boards added under `docs/redesign/`.
+- Fixed SMS sending crashing on an invalid phone number (missing `re` import).
+- Fixed refinance cash given to the client when the rollover exceeds the new principal, and the dashboard "total disbursed" figure for refinanced loans.
+- Payments are now rounded to cents before saving, and a loan is marked paid when the cent-rounded totals match.
+- Fixed date handling that used UTC instead of the local date (the calendar could skip the last day of the month).
+- Fixed quick actions breaking for client names containing an apostrophe.
+
 ## 1.6.0 - 2026-12-07
 
 - Added fully local front/back OCR when creating a client, with no cloud upload or telemetry.

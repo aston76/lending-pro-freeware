@@ -9,7 +9,7 @@ const CalendarPage = {
 
     async render() {
         const content = document.getElementById('page-content');
-        const today = new Date().toISOString().split('T')[0];
+        const today = UI.todayISO();
         const todayCollections = await App.api('get_today_collections');
         const monthlyEarnings = await App.api('get_monthly_earnings');
 
@@ -18,8 +18,8 @@ const CalendarPage = {
         const month = this.currentDate.getMonth();
         const firstDay = new Date(year, month, 1);
         const lastDay = new Date(year, month + 1, 0);
-        const startDate = firstDay.toISOString().split('T')[0];
-        const endDate = lastDay.toISOString().split('T')[0];
+        const startDate = UI.toISODate(firstDay);
+        const endDate = UI.toISODate(lastDay);
         const monthCollections = await App.api('get_collections_range', startDate, endDate);
 
         // Build collection map
@@ -28,7 +28,7 @@ const CalendarPage = {
             collectionMap[c.due_date] = c;
         });
 
-        const monthName = this.currentDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+        const monthName = this.currentDate.toLocaleDateString(I18n.locale(), { month: 'long', year: 'numeric' });
 
         // Monthly earnings stats
         const currentMonthKey = `${year}-${String(month + 1).padStart(2, '0')}`;
@@ -88,7 +88,7 @@ const CalendarPage = {
                             </div>
                             <div>
                                 <h3 class="font-bold text-gray-800 dark:text-white">Today's Collections</h3>
-                                <p class="text-xs text-gray-400 dark:text-slate-500">${new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}</p>
+                                <p class="text-xs text-gray-400 dark:text-slate-500">${new Date().toLocaleDateString(I18n.locale(), { weekday: 'long', month: 'short', day: 'numeric' })}</p>
                             </div>
                         </div>
 
@@ -175,7 +175,7 @@ const CalendarPage = {
                         ` : `
                             <div class="space-y-2 max-h-64 overflow-y-auto">
                                 ${monthlyEarnings.map(m => {
-            const monthLabel = new Date(m.month + '-01').toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+            const monthLabel = UI.parseDate(m.month).toLocaleDateString(I18n.locale(), { month: 'short', year: 'numeric' });
             const isCurrentMonth = m.month === currentMonthKey;
             const maxAmount = Math.max(...monthlyEarnings.map(x => x.total_collected));
             const pct = maxAmount > 0 ? Math.round((m.total_collected / maxAmount) * 100) : 0;
@@ -355,7 +355,7 @@ const CalendarPage = {
                             </div>
                             <div class="text-right flex-shrink-0 ml-2">
                                 <p class="font-bold text-xs text-indigo-600 dark:text-indigo-400">${UI.formatCurrency(c.monthly_payment)}</p>
-                                <button onclick="CalendarPage.quickRecord(${c.loan_id}, ${c.monthly_payment}, '${c.first_name} ${c.last_name}')"
+                                <button onclick="CalendarPage.quickRecord(${c.loan_id}, ${c.monthly_payment}, ${UI.jsArg(`${c.first_name} ${c.last_name}`)})"
                                         class="text-[10px] px-2 py-0.5 bg-green-500 hover:bg-green-600 text-white rounded-md font-medium transition mt-0.5 opacity-0 group-hover:opacity-100">
                                     ✓ Record
                                 </button>
@@ -373,7 +373,7 @@ const CalendarPage = {
     },
 
     quickRecord(loanId, amount, clientName) {
-        const today = new Date().toISOString().split('T')[0];
+        const today = UI.todayISO();
         UI.showModal(`Record Payment — ${clientName}`, `
             <form onsubmit="CalendarPage.submitQuickPayment(event, ${loanId})" class="space-y-4">
                 <div class="p-3 rounded-xl bg-green-50 dark:bg-green-900/10 border border-green-200 dark:border-green-800/30">
@@ -447,7 +447,7 @@ const CalendarPage = {
             return;
         }
 
-        const today = new Date().toISOString().split('T')[0];
+        const today = UI.todayISO();
 
         UI.showModal(`Bulk Payment Validation — Day ${day}`, `
             <div class="space-y-4">

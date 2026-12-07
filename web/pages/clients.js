@@ -199,7 +199,7 @@ const ClientsPage = {
                     </div>
                     <div>
                         <label class="text-sm font-medium text-gray-600 dark:text-slate-400 mb-1 block">Date of Birth</label>
-                        <input name="date_of_birth" type="date" class="input" max="${new Date().toISOString().split('T')[0]}">
+                        <input name="date_of_birth" type="date" class="input" max="${UI.todayISO()}">
                     </div>
                 </div>
                 <div class="grid grid-cols-2 gap-4">
@@ -622,7 +622,7 @@ const ClientsPage = {
                     </div>
                     <div>
                         <label class="text-sm font-medium text-gray-600 dark:text-slate-400 mb-1 block">Date of Birth</label>
-                        <input name="date_of_birth" type="date" class="input" value="${client.date_of_birth || ''}" max="${new Date().toISOString().split('T')[0]}">
+                        <input name="date_of_birth" type="date" class="input" value="${client.date_of_birth || ''}" max="${UI.todayISO()}">
                     </div>
                 </div>
                 <div class="grid grid-cols-2 gap-4">

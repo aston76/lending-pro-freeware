@@ -30,15 +30,221 @@ const I18n = {
             supportDescription: 'Aidez à maintenir Lending Pro Freeware disponible gratuitement.'
         }
     },
+    // ── Full interface translation ───────────────────────────────────────
+    // English is the source language written in the page templates. Each
+    // web/locales/<lang>.js file registers an { "English text": "translation" }
+    // dictionary. Keys may contain {0}, {1}… placeholders for dynamic values.
+    // A MutationObserver translates every rendered text node, placeholder,
+    // title and aria-label, so page modules keep their plain English markup.
+    FULL_UI_LANGUAGES: ['en', 'fr', 'es', 'de', 'pt', 'fil', 'zh'],
+    LOCALES: {
+        en: 'en-US', fr: 'fr-FR', es: 'es-ES', de: 'de-DE', it: 'it-IT', pt: 'pt-BR',
+        nl: 'nl-NL', fil: 'fil-PH', zh: 'zh-CN', ja: 'ja-JP', ko: 'ko-KR', ar: 'ar',
+        hi: 'hi-IN', th: 'th-TH', ms: 'ms-MY', id: 'id-ID', vi: 'vi-VN'
+    },
+    dictionaries: {},
+    templates: {},
+    _original: new WeakMap(),
+    _applied: new WeakMap(),
+    _observer: null,
+    _ATTRS: ['placeholder', 'title', 'aria-label', 'alt'],
+    _SKIP: new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'CODE', 'PRE', 'NOSCRIPT', 'SVG', 'CANVAS']),
+
+    _norm(text) {
+        return String(text).replace(/\s+/g, ' ').trim();
+    },
+
+    register(code, dictionary) {
+        const map = new Map();
+        const templates = [];
+        Object.entries(dictionary || {}).forEach(([source, target]) => {
+            if (!target) return;
+            const key = this._norm(source);
+            if (/\{\d+\}/.test(key)) {
+                const pattern = key
+                    .split(/(\{\d+\})/)
+                    .map(part => /^\{\d+\}$/.test(part)
+                        ? '([\\s\\S]+?)'
+                        : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+                    .join('');
+                const order = (key.match(/\{(\d+)\}/g) || []).map(token => Number(token.slice(1, -1)));
+                templates.push({
+                    regex: new RegExp(`^${pattern}$`),
+                    order,
+                    target,
+                    weight: key.replace(/\{\d+\}/g, '').length
+                });
+            } else {
+                map.set(key, target);
+            }
+        });
+        templates.sort((a, b) => b.weight - a.weight);
+        this.dictionaries[code] = map;
+        this.templates[code] = templates;
+    },
+
+    hasFullTranslation(code) {
+        return code === 'en' || Boolean(this.dictionaries[code]);
+    },
+
+    locale() {
+        const preferred = (navigator.language || '').toLowerCase();
+        if (preferred.split('-')[0] === this.language && preferred.includes('-')) return navigator.language;
+        return this.LOCALES[this.language] || 'en-US';
+    },
+
+    /** Translate one English UI string. Returns the input when no translation exists. */
+    tr(text) {
+        if (this.language === 'en' || text == null) return text;
+        const map = this.dictionaries[this.language] || new Map();
+        const raw = String(text);
+        const key = this._norm(raw);
+        if (!key || !/[A-Za-z]/.test(key)) return raw;
+        if (map.has(key)) return map.get(key);
+        // Donation reminder strings come from the built-in packs (all languages).
+        const packIndex = this.packs.en.indexOf(key);
+        if (packIndex >= 0 && this.packs[this.language]) return this.packs[this.language][packIndex];
+        // "Quoted", trailing-colon or parenthesised labels reuse the bare translation.
+        const wrapped = /^([\s"“«(]*)(.*?)([\s"”»):.]*)$/.exec(key);
+        if (wrapped && wrapped[2] !== key && map.has(wrapped[2])) {
+            return wrapped[1] + map.get(wrapped[2]) + wrapped[3];
+        }
+        // Labels suffixed with a currency code, e.g. "Principal (PHP) *".
+        const currencyLabel = /^(.*?) \(([A-Z]{3})\)( \*)?$/.exec(key);
+        if (currencyLabel && map.has(currencyLabel[1])) {
+            return `${map.get(currencyLabel[1])} (${currencyLabel[2]})${currencyLabel[3] || ''}`;
+        }
+        for (const template of this.templates[this.language] || []) {
+            const match = template.regex.exec(key);
+            if (!match) continue;
+            const values = {};
+            template.order.forEach((index, position) => {
+                const value = match[position + 1];
+                values[index] = map.get(value.trim()) ?? value;
+            });
+            return template.target.replace(/\{(\d+)\}/g, (_, index) => values[index] ?? '');
+        }
+        return raw;
+    },
+
+    _translateText(node) {
+        const current = node.nodeValue;
+        if (!current) return;
+        let source = current;
+        if (this._applied.get(node) === current) {
+            source = this._original.get(node) ?? current;
+        }
+        if (!/[A-Za-z]/.test(source)) return;
+        const core = source.trim();
+        if (!core) return;
+        const translated = this.language === 'en' ? core : this.tr(core);
+        const lead = source.match(/^\s*/)[0];
+        const trail = source.match(/\s*$/)[0];
+        const next = lead + translated + trail;
+        this._original.set(node, source);
+        this._applied.set(node, next);
+        if (next !== current) node.nodeValue = next;
+    },
+
+    _translateAttributes(element) {
+        this._ATTRS.forEach(name => {
+            if (!element.hasAttribute(name)) return;
+            const store = `i18nSrc${name.replace(/[^a-z]/g, '')}`;
+            const current = element.getAttribute(name);
+            const source = element.dataset[`${store}Out`] === current
+                ? element.dataset[store]
+                : current;
+            const translated = this.language === 'en' ? source : this.tr(source);
+            element.dataset[store] = source;
+            element.dataset[`${store}Out`] = translated;
+            if (translated !== current) element.setAttribute(name, translated);
+        });
+    },
+
+    _skipped(element) {
+        return !element || this._SKIP.has(element.nodeName.toUpperCase())
+            || element.closest('[data-i18n-skip], [contenteditable="true"]');
+    },
+
+    translateTree(root = document.body) {
+        if (!root) return;
+        if (root.nodeType === Node.TEXT_NODE) {
+            if (!this._skipped(root.parentElement)) this._translateText(root);
+            return;
+        }
+        if (root.nodeType !== Node.ELEMENT_NODE || this._skipped(root)) return;
+        this._translateAttributes(root);
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+            acceptNode: node => {
+                if (node.nodeType === Node.ELEMENT_NODE) {
+                    return this._SKIP.has(node.nodeName.toUpperCase()) || node.hasAttribute('data-i18n-skip')
+                        ? NodeFilter.FILTER_REJECT
+                        : NodeFilter.FILTER_ACCEPT;
+                }
+                return NodeFilter.FILTER_ACCEPT;
+            }
+        });
+        let node = walker.nextNode();
+        while (node) {
+            if (node.nodeType === Node.TEXT_NODE) this._translateText(node);
+            else this._translateAttributes(node);
+            node = walker.nextNode();
+        }
+    },
+
+    observe() {
+        if (this._observer || typeof MutationObserver === 'undefined' || !document.body) return;
+        this._observer = new MutationObserver(mutations => {
+            if (this.language === 'en') return;
+            mutations.forEach(mutation => {
+                if (mutation.type === 'characterData') {
+                    this.translateTree(mutation.target);
+                } else if (mutation.type === 'attributes') {
+                    if (!this._skipped(mutation.target)) this._translateAttributes(mutation.target);
+                } else {
+                    mutation.addedNodes.forEach(node => this.translateTree(node));
+                }
+            });
+        });
+        this._observer.observe(document.body, {
+            childList: true,
+            subtree: true,
+            characterData: true,
+            attributes: true,
+            attributeFilter: this._ATTRS
+        });
+    },
+
+    _wrapDialogs() {
+        if (this._dialogsWrapped) return;
+        this._dialogsWrapped = true;
+        ['alert', 'confirm', 'prompt'].forEach(name => {
+            const native = window[name].bind(window);
+            window[name] = (message, ...rest) => native(this.tr(message), ...rest);
+        });
+    },
+
     setLanguage(code) {
         const value = String(code || 'en').split('-')[0].toLowerCase();
-        this.language = this.packs[value] ? value : 'en';
+        const previous = this.language;
+        this.language = this.packs[value] || this.dictionaries[value] ? value : 'en';
         document.documentElement.lang = this.language;
         document.documentElement.dir = this.language === 'ar' ? 'rtl' : 'ltr';
+        try { localStorage.setItem('lending-pro-language', this.language); } catch (error) { /* storage unavailable */ }
+        this._wrapDialogs();
+        this.observe();
+        if (previous !== this.language) {
+            this.translateTree(document.body);
+            if (typeof App !== 'undefined' && App.currentPage && App._initialized) {
+                App.navigate(App.currentPage, App.currentParams);
+            }
+        }
     },
+
     t(key) {
         const index = this.keys.indexOf(key);
-        return index < 0 ? key : this.packs[this.language][index];
+        const pack = this.packs[this.language] || this.packs.en;
+        return index < 0 ? key : pack[index];
     },
     x(key) {
         return (this.extra[this.language] || this.extra.en)[key] || this.extra.en[key];

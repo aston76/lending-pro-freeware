@@ -3,11 +3,48 @@
  * Modal, Toast, StarRating, DataTable, StatCard, MapOverlay
  */
 
+// Keep in sync with SUPPORTED_CURRENCIES in currency_utils.py (checked by tests).
+const SUPPORTED_CURRENCIES = [
+    'PHP', 'SGD', 'HKD', 'CNY', 'TWD', 'JPY', 'KRW', 'INR', 'PKR', 'BDT',
+    'LKR', 'NPR', 'THB', 'MYR', 'IDR', 'VND', 'AUD', 'NZD',
+    'EUR', 'CHF', 'GBP', 'SEK', 'NOK', 'DKK', 'PLN', 'CZK', 'HUF', 'RON',
+    'TRY', 'UAH',
+    'USD', 'CAD', 'MXN', 'BRL', 'ARS', 'CLP', 'COP', 'PEN',
+    'AED', 'SAR', 'QAR', 'KWD', 'BHD', 'OMR', 'JOD', 'ILS', 'EGP', 'MAD',
+    'ZAR', 'NGN', 'KES', 'GHS', 'XOF', 'XAF'
+];
+const ZERO_DECIMAL_CURRENCIES = ['JPY', 'KRW', 'VND', 'IDR', 'CLP', 'XOF', 'XAF', 'HUF', 'TWD'];
+const THREE_DECIMAL_CURRENCIES = ['KWD', 'BHD', 'OMR', 'JOD'];
+
 const UI = {
     escapeHtml(value) {
         return String(value ?? '').replace(/[&<>"']/g, character => ({
             '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
         })[character]);
+    },
+
+    /** Safe JS string literal for inline onclick="..." handlers (handles O'Brien, quotes, <>). */
+    jsArg(value) {
+        return UI.escapeHtml(JSON.stringify(String(value ?? '')));
+    },
+
+    /** Local calendar date as YYYY-MM-DD (toISOString() is UTC and shifts the day in UTC+/- zones). */
+    toISODate(date = new Date()) {
+        const d = date instanceof Date ? date : new Date(date);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    },
+
+    todayISO() {
+        return UI.toISODate(new Date());
+    },
+
+    /** Parse YYYY-MM-DD (or YYYY-MM) as a LOCAL date instead of UTC midnight. */
+    parseDate(value) {
+        if (value instanceof Date) return value;
+        const text = String(value || '');
+        const match = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(text);
+        if (match) return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3] || 1));
+        return new Date(text);
     },
 
     // ═══════════════════════════════════════════════════════════
@@ -136,7 +173,7 @@ const UI = {
             // Marqueur DRAGGABLE
             const marker = L.marker([lat, lon], { icon: pinIcon, draggable: true })
                 .addTo(map)
-                .bindPopup('<strong>' + address + '</strong><br><span style="font-size:11px;color:#888">Deplacez l\'epingle pour preciser</span>')
+                .bindPopup('<strong>' + address + '</strong><br><span style="font-size:11px;color:#888">Move the pin to refine the location</span>')
                 .openPopup();
 
             // Mise a jour coords + reverse geocoding apres deplacement
@@ -387,14 +424,35 @@ const UI = {
     formatCurrency(amount) {
         const value = amount == null || isNaN(amount) ? 0 : Number(amount);
         const currency = App.currencyCode || 'PHP';
+        const decimals = UI.currencyDecimals(currency);
+        const locale = (typeof I18n !== 'undefined' && I18n.locale) ? I18n.locale() : undefined;
         try {
-            return new Intl.NumberFormat(undefined, {
+            return new Intl.NumberFormat(locale, {
                 style: 'currency',
                 currency,
-                currencyDisplay: 'narrowSymbol'
+                currencyDisplay: 'narrowSymbol',
+                minimumFractionDigits: decimals,
+                maximumFractionDigits: decimals
             }).format(value);
         } catch (error) {
-            return `${currency} ${value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+            return `${currency} ${value.toLocaleString(locale, { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;
+        }
+    },
+
+    currencyDecimals(code) {
+        if (ZERO_DECIMAL_CURRENCIES.includes(code)) return 0;
+        if (THREE_DECIMAL_CURRENCIES.includes(code)) return 3;
+        return 2;
+    },
+
+    /** "EUR — Euro" in the interface language (falls back to the bare code). */
+    currencyLabel(code) {
+        try {
+            const locale = (typeof I18n !== 'undefined' && I18n.locale) ? I18n.locale() : 'en';
+            const name = new Intl.DisplayNames([locale], { type: 'currency' }).of(code);
+            return name && name !== code ? `${code} — ${name}` : code;
+        } catch (error) {
+            return code;
         }
     },
 
@@ -404,20 +462,20 @@ const UI = {
 
     formatDate(dateStr) {
         if (!dateStr) return '—';
-        const d = new Date(dateStr);
-        return d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+        const d = UI.parseDate(dateStr);
+        return d.toLocaleDateString(I18n.locale(), { year: 'numeric', month: 'short', day: 'numeric' });
     },
 
     formatDateShort(dateStr) {
         if (!dateStr) return '—';
-        const d = new Date(dateStr);
-        return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        const d = UI.parseDate(dateStr);
+        return d.toLocaleDateString(I18n.locale(), { month: 'short', day: 'numeric' });
     },
 
     formatDateTime(dateStr) {
         if (!dateStr) return '—';
-        const d = new Date(dateStr);
-        return d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) + ' ' +
-            d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+        const d = UI.parseDate(dateStr);
+        return d.toLocaleDateString(I18n.locale(), { day: '2-digit', month: '2-digit', year: 'numeric' }) + ' ' +
+            d.toLocaleTimeString(I18n.locale(), { hour: '2-digit', minute: '2-digit' });
     }
 };

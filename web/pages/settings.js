@@ -71,7 +71,7 @@ const SettingsPage = {
                                         <i data-lucide="pencil" class="w-3 h-3" style="color:var(--text-tertiary)"></i>
                                     </button>
                                     ${p.id !== 'default' ? `
-                                        <button onclick="SettingsPage.deleteProfile('${p.id}', '${p.name.replace(/'/g, "\\'")}')" class="btn btn-icon btn-ghost btn-sm" title="Delete">
+                                        <button onclick="SettingsPage.deleteProfile(${UI.jsArg(p.id)}, ${UI.jsArg(p.name)})" class="btn btn-icon btn-ghost btn-sm" title="Delete">
                                             <i data-lucide="trash-2" class="w-3 h-3" style="color:var(--apple-red)"></i>
                                         </button>
                                     ` : ''}
@@ -203,19 +203,25 @@ const SettingsPage = {
                             <div>
                                 <label class="text-sm font-medium text-gray-600 dark:text-slate-400 mb-1 block">Currency</label>
                                 <select name="currency" class="input select">
-                                    ${['PHP','EUR','USD','CHF','GBP','CAD','AUD','NZD','JPY','SGD','HKD','AED','SAR','INR','THB','MYR','IDR','VND','KRW','ZAR','MXN','BRL'].map(code =>
-                                        `<option value="${code}" ${(settings.currency || 'PHP') === code ? 'selected' : ''}>${code}</option>`
+                                    ${[...SUPPORTED_CURRENCIES].sort().map(code =>
+                                        `<option value="${code}" ${(settings.currency || 'PHP') === code ? 'selected' : ''}>${UI.escapeHtml(UI.currencyLabel(code))}</option>`
                                     ).join('')}
                                 </select>
                             </div>
                         </div>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
-                                <label class="text-sm font-medium text-gray-600 dark:text-slate-400 mb-1 block">Donation Reminder Language</label>
-                                <select name="language" class="input select">
-                                    ${[['en','English'],['fr','Français'],['es','Español'],['de','Deutsch'],['it','Italiano'],['pt','Português'],['nl','Nederlands'],['fil','Filipino'],['zh','中文'],['ja','日本語'],['ko','한국어'],['ar','العربية'],['hi','हिन्दी'],['th','ไทย'],['ms','Bahasa Melayu'],['id','Bahasa Indonesia'],['vi','Tiếng Việt']].map(([code, label]) =>
-                                        `<option value="${code}" ${(settings.language || 'en') === code ? 'selected' : ''}>${label}</option>`
-                                    ).join('')}
+                                <label class="text-sm font-medium text-gray-600 dark:text-slate-400 mb-1 block">Interface Language</label>
+                                <select name="language" class="input select" data-i18n-skip>
+                                    ${(() => {
+                                        const all = [['en','English'],['fr','Français'],['es','Español'],['de','Deutsch'],['pt','Português'],['fil','Filipino'],['zh','中文'],['it','Italiano'],['nl','Nederlands'],['ja','日本語'],['ko','한국어'],['ar','العربية'],['hi','हिन्दी'],['th','ไทย'],['ms','Bahasa Melayu'],['id','Bahasa Indonesia'],['vi','Tiếng Việt']];
+                                        const current = String(settings.language || 'en').split('-')[0];
+                                        const option = ([code, label]) => `<option value="${code}" ${current === code ? 'selected' : ''}>${label}</option>`;
+                                        const full = all.filter(([code]) => I18n.hasFullTranslation(code));
+                                        const partial = all.filter(([code]) => !I18n.hasFullTranslation(code));
+                                        return `<optgroup label="${I18n.tr('Full interface')}">${full.map(option).join('')}</optgroup>`
+                                            + `<optgroup label="${I18n.tr('Donation reminder only')}">${partial.map(option).join('')}</optgroup>`;
+                                    })()}
                                 </select>
                             </div>
                             <div>
@@ -911,7 +917,7 @@ const SettingsPage = {
                         </div>
                         <div>
                             <label class="text-xs text-gray-500 dark:text-slate-400 mb-1 block">To</label>
-                            <input type="date" id="export-date-to" class="input text-sm" value="${new Date().toISOString().split('T')[0]}">
+                            <input type="date" id="export-date-to" class="input text-sm" value="${UI.todayISO()}">
                         </div>
                     </div>
                     <p class="text-xs text-gray-400 dark:text-slate-500 mt-1">Leave blank to export all data regardless of date.</p>

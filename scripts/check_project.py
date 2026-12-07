@@ -49,6 +49,12 @@ JS_FILES = [
     "web/pages/logs.js",
     "web/pages/payments.js",
     "web/pages/settings.js",
+    "web/locales/fr.js",
+    "web/locales/es.js",
+    "web/locales/de.js",
+    "web/locales/pt.js",
+    "web/locales/fil.js",
+    "web/locales/zh.js",
 ]
 
 

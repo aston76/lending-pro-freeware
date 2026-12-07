@@ -5,6 +5,13 @@ Date de livraison : **13 août 2026**
 
 Ce document regroupe toutes les nouveautés fonctionnelles, visuelles et techniques ajoutées aux versions 1.4.0 à 1.5.1.
 
+## En développement — langues, devises et nouveau logo
+
+- Interface entièrement traduite en français, espagnol, allemand, portugais (Brésil), filipino et chinois simplifié, en plus de l’anglais ; changement de langue immédiat dans Réglages, dates et montants au format de la langue choisie.
+- 54 devises au lieu de 22, avec le bon nombre de décimales (0 pour JPY, KRW, VND, IDR, CLP, HUF, TWD, XOF, XAF ; 3 pour KWD, BHD, OMR, JOD).
+- Nouveau logo : l’anneau de huit échéances autour du L, sur l’icône macOS/Windows, la bannière GitHub et le logo de l’interface. Planches de la future refonte dans `docs/redesign/` (Penpot).
+- Corrections : envoi de SMS avec un numéro invalide, montant remis au client lors d’un refinancement, total décaissé du tableau de bord, arrondi des paiements au centime, dates locales (le calendrier pouvait sauter le 31), noms de clients avec apostrophe.
+
 ## En développement — scan OCR recto/verso
 
 - Le bouton « Scanner document » de la fiche client utilise désormais un scanner physique USB ou réseau au lieu de la caméra, avec interface native macOS/Windows, recommandation 300 dpi, nommage client, stockage local et analyse automatique.
@@ -283,7 +290,7 @@ Le mot de passe protège également la suppression, la réinitialisation et le c
 - Application installable depuis la release GitHub officielle.
 - DMG : `release/Lending-Pro-Freeware-macOS-arm64.dmg`
 - Somme SHA-256 : `release/Lending-Pro-Freeware-macOS-arm64.dmg.sha256`
-- Source du logo : `branding/lending-pro-icon-source.png`
+- Source du logo : `branding/lending-pro-icon-source.png` (vecteur : `branding/lending-pro-logo.svg`)
 - Logo de l’interface : `web/assets/lending-pro-mark.png`
 
 Pour l’historique version par version, consulter également [`CHANGELOG.md`](CHANGELOG.md).

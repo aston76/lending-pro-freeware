@@ -12,6 +12,7 @@ import secrets
 import hashlib
 import math
 import json
+import re
 import sqlite3
 import base64
 import binascii
@@ -648,7 +649,7 @@ class Api:
             WHERE loan_id = ? AND voided_at IS NULL
         """, (loan_id,))
         total_paid = cursor.fetchone()[0]
-        new_status = "paid" if total_paid >= total_due else "active"
+        new_status = "paid" if round(float(total_paid), 2) >= round(total_due, 2) - 0.005 else "active"
         if new_status != loan["status"]:
             cursor.execute("UPDATE loans SET status = ? WHERE id = ?", (new_status, loan_id))
             if new_status == "paid":
@@ -830,7 +831,7 @@ class Api:
 
         c.execute("SELECT COALESCE(SUM(processing_fee + insurance_fee), 0) FROM loans")
         fee_income = float(c.fetchone()[0])
-        c.execute("SELECT COALESCE(SUM(disbursed_amount), 0) FROM loans")
+        c.execute("SELECT COALESCE(SUM(MAX(0, disbursed_amount - COALESCE(rollover_amount, 0))), 0) FROM loans")
         total_disbursed = float(c.fetchone()[0])
         effective_yield = (
             (float(interest_collected) + fee_income) / total_disbursed * 100
@@ -1390,7 +1391,6 @@ class Api:
                     raise ValueError("Selected collector was not found or is inactive.")
 
             rollover_amount = 0.0
-            cash_given_to_client = new_principal  # default: full principal is cash
             rollover_id = int(rollover_from_loan_id) if rollover_from_loan_id else None
 
             # Handle rollover / refinancing
@@ -1421,11 +1421,9 @@ class Api:
                         raise ValueError(
                             "New total credit must cover the remaining balance of the current loan."
                         )
-                    cash_given_to_client = max(0, new_principal - rollover_amount)
                 else:
                     # CLASSIC ROLLOVER: add remaining balance on top of new capital.
                     new_principal += rollover_amount
-                    cash_given_to_client = new_principal - rollover_amount
 
                 c.execute("UPDATE loans SET status = 'refinanced' WHERE id = ?", (rollover_id,))
 
@@ -1555,7 +1553,7 @@ class Api:
                 "rollover_amount": rollover_amount,
                 "total_principal": new_principal,
                 "cash_given_to_client": round(max(
-                    0, summary["disbursed_amount"] - (rollover_amount if renewal_mode else 0)
+                    0, summary["disbursed_amount"] - rollover_amount
                 ), 2),
                 "disbursed_amount": summary["disbursed_amount"],
                 "total_repayment": summary["total_repayment"],
@@ -2061,7 +2059,10 @@ class Api:
             loan_id = int(loan_id)
             amount = float(amount)
             method = _normalize_payment_method(method)
-            if not math.isfinite(amount) or amount <= 0:
+            if not math.isfinite(amount):
+                raise ValueError("Payment amount must be a valid number.")
+            amount = round(amount, 2)
+            if amount <= 0:
                 raise ValueError("Payment amount must be greater than zero.")
             datetime.strptime(payment_date, "%Y-%m-%d")
 

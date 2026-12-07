@@ -29,7 +29,7 @@ const ClientDetailPage = {
         const income = parseFloat(client.monthly_income || 0);
         const dti = income > 0 ? ((totalMonthlyPayment / income) * 100).toFixed(1) : null;
         const dtiHigh = dti && parseFloat(dti) > 40;
-        const age = client.date_of_birth ? Math.max(0, Math.floor((Date.now() - new Date(client.date_of_birth).getTime()) / 31557600000)) : null;
+        const age = client.date_of_birth ? Math.max(0, Math.floor((Date.now() - UI.parseDate(client.date_of_birth).getTime()) / 31557600000)) : null;
         const safe = UI.escapeHtml;
 
         const pendingPenalties = (client.penalties || []).filter(p => p.status === 'pending');
@@ -193,7 +193,7 @@ const ClientDetailPage = {
                                     <button onclick="ClientDetailPage.openSocialLink('${url.replace(/'/g, "\\'")}')"
                                         class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-left w-full transition hover:scale-[1.02] active:scale-95"
                                         style="background:${net.bg}; color:${net.color};"
-                                        title="Ouvrir ${net.label} de ${s.handle}">
+                                        title="Open ${s.handle} on ${net.label}">
                                         <span class="text-base flex-shrink-0">${net.icon}</span>
                                         <div class="min-w-0">
                                             <p class="text-[10px] font-semibold uppercase tracking-wider opacity-75">${net.label}</p>
@@ -798,7 +798,7 @@ const ClientDetailPage = {
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div><label class="text-sm font-medium mb-1 block">ID Type</label><input name="id_type" id="edit-id-type" class="input"></div>
                     <div><label class="text-sm font-medium mb-1 block">ID Number</label><input name="id_number" id="edit-id-number" class="input"></div>
-                    <div><label class="text-sm font-medium mb-1 block">Date of Birth</label><input name="date_of_birth" id="edit-date-of-birth" type="date" class="input" max="${new Date().toISOString().split('T')[0]}"></div>
+                    <div><label class="text-sm font-medium mb-1 block">Date of Birth</label><input name="date_of_birth" id="edit-date-of-birth" type="date" class="input" max="${UI.todayISO()}"></div>
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div><label class="text-sm font-medium mb-1 block">Nationality</label><input name="nationality" id="edit-nationality" class="input"></div>
@@ -935,7 +935,7 @@ const ClientDetailPage = {
     },
 
     showQuickPaymentForm(loanId, monthlyPayment, outstandingBalance) {
-        const today = new Date().toISOString().split('T')[0];
+        const today = UI.todayISO();
         const outstanding = Math.max(0, outstandingBalance || 0);
         const suggestedAmount = Math.min(monthlyPayment || outstanding, outstanding);
         UI.showModal('Record Payment', `
@@ -1063,7 +1063,7 @@ const ClientDetailPage = {
                         </div>
                         <div>
                             <label class="text-sm font-medium text-gray-600 dark:text-slate-400 mb-1 block">Date *</label>
-                            <input name="penalty_date" type="date" class="input" value="${new Date().toISOString().split('T')[0]}" required>
+                            <input name="penalty_date" type="date" class="input" value="${UI.todayISO()}" required>
                         </div>
                     </div>
                     <div>
@@ -1151,7 +1151,7 @@ const ClientDetailPage = {
                 </div>
 
                 <div>
-                    <label class="text-xs font-semibold uppercase tracking-wider mb-1.5 block" style="color:var(--text-tertiary)">Message de test</label>
+                    <label class="text-xs font-semibold uppercase tracking-wider mb-1.5 block" style="color:var(--text-tertiary)">Test message</label>
                     <textarea id="test-sms-message" rows="3"
                         class="input w-full font-mono text-sm resize-none"
                         placeholder="Test message">${App.appName} test: this number is configured to receive notifications.</textarea>
@@ -1177,7 +1177,7 @@ const ClientDetailPage = {
             return;
         }
         UI.closeModal();
-        UI.toast('Envoi du SMS de test…', 'info');
+        UI.toast('Sending test SMS…', 'info');
         const result = await App.api('send_sms_via_phone', phone, message);
         if (result && result.success) {
             if (result.method === 'phone_fallback') {
@@ -1195,7 +1195,7 @@ const ClientDetailPage = {
             App.api('get_loan_rollover_info', activeLoanId),
             App.api('get_settings')
         ]).then(([info, settings]) => {
-            const today = new Date().toISOString().split('T')[0];
+            const today = UI.todayISO();
             const defaultRate = settings.default_interest_rate || '5.0';
             const defaultType = settings.default_interest_type || 'fixed';
 
@@ -1580,7 +1580,7 @@ ClientDetailPage._addSocialRow = function (networkId = '', handle = '') {
         `<option value="${n.id}" ${n.id === networkId ? 'selected' : ''}>${n.icon} ${n.label}</option>`
     ).join('');
     const net = ClientDetailPage._SOCIAL_NETWORKS.find(n => n.id === networkId);
-    const placeholder = net ? net.placeholder : 'Identifiant...';
+    const placeholder = net ? net.placeholder : 'Username...';
     const div = document.createElement('div');
     div.className = 'social-row flex items-center gap-2';
     div.id = rowId;

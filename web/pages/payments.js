@@ -116,7 +116,7 @@ const PaymentsPage = {
                                     <td>
                                         <div>
                                             <p class="text-sm font-semibold text-gray-800 dark:text-white">${UI.formatDateShort(p.payment_date)}</p>
-                                            <p class="text-xs text-gray-400 dark:text-slate-500">${p.payment_date ? new Date(p.payment_date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short' }) : ''}</p>
+                                            <p class="text-xs text-gray-400 dark:text-slate-500">${p.payment_date ? UI.parseDate(p.payment_date).toLocaleDateString(I18n.locale(), { weekday: 'short' }) : ''}</p>
                                         </div>
                                     </td>
                                     <td>
@@ -222,7 +222,7 @@ const PaymentsPage = {
                 </div>
                 <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
                     ${earnings.map(m => {
-            const monthLabel = new Date(m.month + '-01').toLocaleDateString('en-US', { month: 'short', year: '2-digit' });
+            const monthLabel = UI.parseDate(m.month).toLocaleDateString(I18n.locale(), { month: 'short', year: '2-digit' });
             const pct = maxAmount > 0 ? Math.round((m.total_collected / maxAmount) * 100) : 0;
             const isFiltered = this.filterMonth === m.month;
             return `

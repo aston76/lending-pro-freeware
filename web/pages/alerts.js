@@ -187,7 +187,7 @@ const AlertsPage = {
                                     Monthly: ${UI.formatCurrency(a.monthly_payment)}
                                 </span>
                                 ${hasPhone ? `
-                                <button onclick="AlertsPage._copyPhone('${a.contact}')"
+                                <button onclick="AlertsPage._copyPhone(${UI.jsArg(a.contact)})"
                                     class="flex items-center gap-1 hover:text-blue-500 transition cursor-pointer"
                                     title="Copy number">
                                     <i data-lucide="phone" class="w-3 h-3 opacity-60"></i>
@@ -209,7 +209,7 @@ const AlertsPage = {
                             class="btn btn-sm btn-primary flex items-center gap-1.5">
                             <i data-lucide="send" class="w-3.5 h-3.5"></i> Send SMS
                         </button>
-                        <button onclick="AlertsPage._callPhone('${a.contact}')"
+                        <button onclick="AlertsPage._callPhone(${UI.jsArg(a.contact)})"
                             class="btn btn-sm btn-ghost flex items-center gap-1.5">
                             <i data-lucide="phone-call" class="w-3.5 h-3.5"></i> Call
                         </button>` : `

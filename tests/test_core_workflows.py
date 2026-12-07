@@ -933,6 +933,8 @@ def test_physical_scanner_names_saves_and_analyzes_client_document(tmp_path, mon
         return SimpleNamespace(returncode=0, stderr="")
 
     monkeypatch.setattr(api_module.subprocess, "run", fake_scanner_run)
+    # The fake mimics the macOS helper contract (result_path, scan_directory).
+    monkeypatch.setattr(api_module.sys, "platform", "darwin")
     monkeypatch.setattr(
         api_obj,
         "analyze_all_client_documents",
@@ -970,6 +972,8 @@ def test_physical_scanner_returns_passport_page_to_identity_ocr(tmp_path, monkey
         return SimpleNamespace(returncode=0, stderr="")
 
     monkeypatch.setattr(api_module.subprocess, "run", fake_scanner_run)
+    # The fake mimics the macOS helper contract (result_path, scan_directory).
+    monkeypatch.setattr(api_module.sys, "platform", "darwin")
 
     result = api_obj.scan_identity_side_physical("front")
 
@@ -2091,3 +2095,78 @@ def test_shutdown_stops_local_server_once(tmp_path, monkeypatch):
     assert repeated["already_stopped"] is True
     assert server.shutdown_calls == 1
     assert ocr_release_calls == [True]
+
+
+def test_classic_rollover_reports_only_new_cash_given_to_client(tmp_path, monkeypatch):
+    api_obj, _, _, _ = fresh_api(tmp_path, monkeypatch)
+    client_id = make_client(api_obj)
+    old = api_obj.create_loan(client_id, 1000, 10, "fixed", 2, "2026-01-01")
+
+    renewed = api_obj.create_loan(
+        client_id, 500, 10, "fixed", 2, "2026-02-01",
+        rollover_from_loan_id=old["loan_id"],
+    )
+
+    assert renewed["success"] is True
+    assert renewed["rollover_amount"] == 1100
+    assert renewed["total_principal"] == 1600
+    # Only the new capital is handed out; the rollover settles the old loan.
+    assert renewed["cash_given_to_client"] == 500
+
+
+def test_sms_api_rejects_local_number_without_crashing(tmp_path, monkeypatch):
+    api_obj, _, _, _ = fresh_api(tmp_path, monkeypatch)
+    api_obj.save_settings({"sms_api_key": "test-key"})
+
+    result = api_obj.send_sms_via_api("0917 123 4567", "Hello")
+
+    assert result["success"] is False
+    assert "international" in result["error"]
+
+
+def test_payment_amount_is_rounded_to_cents_and_closes_loan(tmp_path, monkeypatch):
+    api_obj, _, _, _ = fresh_api(tmp_path, monkeypatch)
+    client_id = make_client(api_obj)
+    loan_id = api_obj.create_loan(client_id, 1000, 0, "fixed", 3, "2026-01-01")["loan_id"]
+
+    for amount in (333.333, 333.333, 333.336):
+        assert isinstance(api_obj.record_payment(loan_id, amount, "cash", "2026-02-01"), int)
+
+    assert api_obj.get_loan(loan_id)["status"] == "paid"
+
+
+def test_extended_currency_list_and_minor_units(tmp_path, monkeypatch):
+    api_obj, _, _, _ = fresh_api(tmp_path, monkeypatch)
+    import currency_utils
+
+    for code in ("cny", "SEK", "kwd", "NGN", "XOF"):
+        assert api_obj.save_settings({"currency": code}) is True
+        assert api_obj.get_settings()["currency"] == code.upper()
+    assert currency_utils.format_money(1234.5, "KWD") == "KWD 1,234.500"
+    assert currency_utils.format_money(1234.5, "CLP") == "CLP 1,234"
+    assert currency_utils.format_money(1234.5, "SEK") == "SEK 1,234.50"
+
+
+def test_frontend_currency_list_matches_backend():
+    import currency_utils
+
+    source = (Path(__file__).resolve().parents[1] / "web" / "components.js").read_text(encoding="utf-8")
+    block = re.search(r"SUPPORTED_CURRENCIES = \[(.*?)\]", source, re.S).group(1)
+    assert set(re.findall(r"'([A-Z]{3})'", block)) == currency_utils.SUPPORTED_CURRENCIES
+
+
+def test_interface_locales_cover_the_same_keys_with_valid_placeholders():
+    web = Path(__file__).resolve().parents[1] / "web"
+    dictionaries = {}
+    for code in ("fr", "es", "de", "pt", "fil", "zh"):
+        text = (web / "locales" / f"{code}.js").read_text(encoding="utf-8")
+        dictionaries[code] = json.loads(text[text.index("{"):text.rindex("}") + 1])
+    reference = set(dictionaries["fr"])
+    assert len(reference) > 1000
+    for code, dictionary in dictionaries.items():
+        assert len(reference - set(dictionary)) <= 2, code
+        for source, target in dictionary.items():
+            assert set(re.findall(r"\{\d+\}", target)) <= set(re.findall(r"\{\d+\}", source)), (code, source)
+    index = (web / "index.html").read_text(encoding="utf-8")
+    for code in dictionaries:
+        assert f'src="locales/{code}.js"' in index

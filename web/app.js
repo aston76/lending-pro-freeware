@@ -1,3 +1,9 @@
+// Apply the last interface language immediately (login screen, sidebar) before settings load.
+try {
+    const savedLanguage = localStorage.getItem('lending-pro-language');
+    if (savedLanguage) I18n.setLanguage(savedLanguage);
+} catch (error) { /* storage unavailable */ }
+
 /**
  * Lending Pro Freeware — Main Application
  * SPA Router, Apple Design, Sound Engine, pywebview API Bridge
@@ -477,6 +483,7 @@ const App = {
             }
         } catch (e) { }
 
+        this._initialized = true;
         await this.navigate('dashboard');
         lucide.createIcons();
         await DonationSupport.init();
