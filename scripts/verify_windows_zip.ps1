@@ -43,7 +43,7 @@ function Test-Launch([string]$Path, [string]$Name) {
             if ($process.MainWindowHandle -ne 0 -and $process.MainWindowTitle -eq 'Lending Pro Freeware') {
                 $r = Invoke-WebRequest -Uri 'http://127.0.0.1:34001/assets/lending-pro-mark.png' -TimeoutSec 5
                 if ($r.StatusCode -ne 200) { throw "$Name window is present, but the app server failed." }
-                Write-Host "$Name: native window and app server verified."
+                Write-Host "${Name}: native window and app server verified."
                 return
             }
             Start-Sleep -Milliseconds 500
